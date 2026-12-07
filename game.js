@@ -32,6 +32,16 @@ const grinderFight = new Image();
 grinderFight.src = 'assets/grinder-fight.png';
 const gunPoses = new Image();
 gunPoses.src = 'assets/raid-aim.png';
+const escapeStreet = new Image();
+escapeStreet.src = 'assets/getaway-street.jpg';
+const escapeVehicles = new Image();
+escapeVehicles.src = 'assets/getaway-vehicles.png';
+const escapeDuration=4.4;
+const convoy=[
+ {frame:0,delay:.05,from:-145,y:420,width:266,speed:480},
+ {frame:1,delay:.52,from:-165,y:462,width:140,speed:475},
+ {frame:2,delay:.94,from:-172,y:500,width:140,speed:470},
+];
 const carparkOffset = 1320;
 const grinderX = carparkOffset + 830;
 const carparkWaves = [
@@ -289,10 +299,15 @@ const wreck = {
   mode='play';
  },
 };
+const getaway = {
+ lines:[['17:51 · THE CAR PARK EXIT','Two mopeds follow the white van out. Dave catches a black wolf painted on the van.']],
+ button:'SKIP',
+ end:()=>startCutscene(aftermath),
+};
 const aftermath = {
  lines:[
-  ['17:51 · THE CAR PARK','The BMW R 1250 GS is finished. Then Dave sees the wolf tattoo under the grinder’s sleeve.'],
-  ['DAVE','Black Wolves. That van will be back at the old works by the canal.'],
+  ['17:51 · THE CAR PARK','The BMW R 1250 GS is finished. Dave sees the same wolf under the grinder’s sleeve. It’s a tattoo.'],
+  ['DAVE','Black Wolves. If they’re following the van, they’ll head back to the old works by the canal.'],
   ['20:08 · DAVE’S ARMOURY','The bookcase swings open. An RAF roundel is still pinned above his old training photo.'],
   ['DAVE','The RAF taught me to keep my head when things go loud. I’ll need that tonight.'],
   ['20:11 · GETTING READY','Dave pulls on his orange hoodie and his red and white woolly hat. Red pompom and all.'],
@@ -313,10 +328,12 @@ const showdown = {
  button:'FIGHT THE LEADER',
  end:()=>{spawnWave();hero.inv=.8;mode='play';},
 };
+let sceneStartedAt=0;
 function startCutscene(scene) {
  clearInputs();
  cutscene=scene;
  sceneStep=0;
+ sceneStartedAt=time;
  mode='cutscene';
  tone(320,.08,'sine',.025);
  canvas.focus();
@@ -565,6 +582,9 @@ function updateShots(dt) {
 function endGame(win){mode=win?'win':'lost';localStorage.setItem('lockBest',String(Math.max(score,Number(localStorage.getItem('lockBest')||0))));if(win)tone(660,.6,'triangle',.04)}
 function togglePause(){if(mode==='play'||mode==='cutscene'){previousMode=mode;mode='pause';clearInputs()}else if(mode==='pause'){mode=previousMode;canvas.focus()}}
 function update(dt) {
+ if (mode==='cutscene'&&cutscene===getaway&&time-sceneStartedAt>=escapeDuration) {
+  getaway.end();
+ }
  if (mode !== 'play') return;
  hero.cool = Math.max(0, hero.cool - dt);
  hero.inv = Math.max(0, hero.inv - dt);
@@ -627,7 +647,7 @@ function update(dt) {
    hero.hp=Math.min(100,hero.hp+22);
    hero.inv=Math.max(hero.inv,.8);
   } else if (mission===1) {
-   startCutscene(aftermath);
+   startCutscene(getaway);
   } else {
    endGame(true);
   }
@@ -735,6 +755,36 @@ function drawBattle() {
   text('BIKE  →',1040,290,23,C.lime,'right');
  }
 }
+function drawGetaway() {
+ if (escapeStreet.naturalWidth) ctx.drawImage(escapeStreet,0,0,W,H);
+ else {rect(0,0,W,H,'#13232f');rect(0,343,W,H-343,'#283b45')}
+ const elapsed=time-sceneStartedAt;
+ for (const vehicle of convoy) {
+  const progress=elapsed-vehicle.delay;
+  if (progress<0) continue;
+  // Accelerate from the edge of the frame into the road.
+  const travel=vehicle.speed*(progress-.54*(1-Math.exp(-progress/.54)));
+  const x=vehicle.from+travel;
+  if (x>W+170) continue;
+  const y=vehicle.y+Math.sin(progress*16+vehicle.frame)*.75;
+  ellipse(x+vehicle.width*.5,y+5,vehicle.width*.46,9,'#07121d65');
+  glow(x+vehicle.width-8,y-21,45,'#ffe5ac24');
+  glow(x+9,y-26,19,'#f7484647');
+  if (escapeVehicles.naturalWidth) {
+   const cell=escapeVehicles.width/3;
+   ctx.drawImage(escapeVehicles,vehicle.frame*cell,0,cell,escapeVehicles.height,
+    x,y-escapeVehicles.height,cell,escapeVehicles.height);
+  } else if (vehicle.frame===0) {
+   van(x+30,y-66);
+  } else {
+   moped(x+68,y,vehicle.frame===1?'#567b7e':'#667575',true);
+  }
+ }
+ for (let i=0;i<45;i++) {
+  const x=(i*83-elapsed*85)%W,y=(i*127+elapsed*241)%H;
+  line(x,y,x-7,y+15,'#c3e2e42c');
+ }
+}
 function draw() {
  ctx.save();
  if (shake>0&&mode==='play') ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
@@ -744,7 +794,9 @@ function draw() {
   drawGrinder(830,439);
   text('17:42 · WOLVERHAMPTON',1070,570,13,'#e8edde','right');
  } else if (mode==='cutscene'||(mode==='pause'&&previousMode==='cutscene')) {
-  if (cutscene===intro) {
+  if (cutscene===getaway) {
+   drawGetaway();
+  } else if (cutscene===intro) {
    if (sceneStep<2) deskScene();
    else {street(true);drawGrinder(830,439);drawHero(660,486)}
   } else if ((cutscene.art[sceneStep]>=4?raidStory:storyArt).naturalWidth) {
@@ -777,11 +829,12 @@ function drawInterface(){
   text('ARROWS / WASD  MOVE',72,445,13,'#b3beb7');text('J  PUNCH    K  KICK    SPACE  DODGE',72,472,13,'#b3beb7');
  }else if(mode==='cutscene'){
   const [speaker,dialogue]=cutscene.lines[sceneStep];
-  rect(30,460,1040,114,'#0b1827f4');
-  rect(30,460,4,114,'#eaa15a');
-  text(speaker,52,489,14,'#eaa15a');
-  wrapText(dialogue,52,519,976,19);
-  text(sceneStep===cutscene.lines.length-1?cutscene.button+' >':'CONTINUE >',1040,560,13,'#ddd8bd','right');
+  const top=cutscene===getaway?24:460;
+  rect(30,top,1040,114,'#0b1827f4');
+  rect(30,top,4,114,'#eaa15a');
+  text(speaker,52,top+29,14,'#eaa15a');
+  wrapText(dialogue,52,top+59,976,19);
+  text(sceneStep===cutscene.lines.length-1?cutscene.button+' >':'CONTINUE >',1040,top+100,13,'#ddd8bd','right');
  }else if(['pause','win','lost'].includes(mode)){
   rect(0,0,W,H,'#07131ce0');const win=mode==='win',paused=mode==='pause';
   text(paused?'PAUSED':win?'THE BLACK WOLVES ARE DONE':'CLOCKED OUT',W/2,230,48,'#eee9db','center');
