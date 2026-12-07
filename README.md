@@ -10,11 +10,15 @@ Enter or tap Start Game on the title screen to open the four illustrated shots t
 
 Play as Dave in Wolverhampton. Fight through ten Black Wolves and the grinder boss. One of the fleeing riders doubles back, so Dave follows him along the towpath. Dodge back under the railway bridge, counter his rush, and walk over the fallen rider’s key to pick it up. The tag reads **Bay 3**.
 
-The works has three fights: a loading yard shootout, a hand-to-hand workshop fight, and a showdown with the leader, who switches to faster charges at half health. In the yard, line up with an enemy and press **L** to shoot or **R** to reload. Touch controls offer the same actions. The crates block shots from both sides, so step into a clear lane to return fire.
+The raid opens with four rooftop lookouts. Drag or use the arrows to pan the scope. Click or press **L** to fire and **R** to reload, or tap the mobile fire and reload buttons. Three misses raise the alarm and restart the rooftop checkpoint.
+
+The loading yard has a pistol shootout with cover, then the workshop forces a close fight. In receiving and dispatch, press **C** to crouch and **X** for the knife. Stay behind crates while guards pass. A close takedown from behind keeps the alarm quiet. Pick up the marked guard’s pass in dispatch and head for the exit. If spotted, clear the room to get out.
+
+Walk over the automatic in the locked stores and hold **L** or the mobile fire button for continuous shots. **R** reloads. The leader in the pump hall blocks damage between openings. Read and dodge his sweep, use cover or switch lanes during his bursts, and watch for the second lunge in his final phase.
 
 Tap punches in succession for a jab, cross and hook, or finish with a kick. Kick through a raised guard. Hold a direction while dodging to change lanes or retreat.
 
-The game saves at the towpath, the bridge, and each works room. **Continue** on the title screen resumes that point. If Dave goes down, **Try again** restores the room from its start, with the checkpoint score. **New game** starts the story again.
+The game saves at the towpath, the bridge, the rooftop scope, and each works room. **Continue** on the title screen resumes that point. If Dave goes down, **Try again** restores the room from its start, with the checkpoint score. **New game** starts the story again.
 
 ## Art
 
