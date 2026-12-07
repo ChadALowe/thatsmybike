@@ -3,7 +3,7 @@ const canvas=document.getElementById('game'), ctx=canvas.getContext('2d');ctx.im
 const W=1100,H=600,keys={},C={lime:'#d1f66b',orange:'#ff7146',ink:'#101b26'};
 let mode='title',previousMode='play',time=0,last=0,camera=0,shake=0,score=0,combo=0,comboTimer=0,wave=0,enemies=[],particles=[],floaters=[],cutscene=null,sceneStep=0,sound=false,audioCtx;
 const hero={x:230,y:468,hp:100,face:1,action:'idle',timer:0,cool:0,inv:0,walkDistance:0,struck:new Set()};
-const backdrop=new Image();let backdropReady=false;backdrop.onload=()=>backdropReady=true;backdrop.src='assets/carpark.png?v=motorbike';
+const backdrop=new Image();let backdropReady=false;backdrop.onload=()=>backdropReady=true;backdrop.src='assets/carpark-bmw.jpg';
 const enemySheet=new Image();let enemyReady=false;enemySheet.onload=()=>enemyReady=true;enemySheet.src='assets/enemy-sheet.png';
 const heroPoses = new Image();
 heroPoses.src = 'assets/hero-poses.png';
@@ -19,11 +19,19 @@ const strikes = {
 const grinderPose = new Image();
 grinderPose.src = 'assets/grinder-pose.png';
 const enemyFalls = new Image();
-enemyFalls.src = 'assets/enemy-falls.png';
+enemyFalls.src = 'assets/enemy-falls-clean.png';
 const storyArt = new Image();
 storyArt.src = 'assets/wolverhampton-story.jpg';
 const wreckArt = new Image();
-wreckArt.src = 'assets/carpark-wreck.jpg';
+wreckArt.src = 'assets/carpark-wreck.jpg?v=triple-black';
+const raidStory = new Image();
+raidStory.src = 'assets/raid-story.jpg';
+const raidPoses = new Image();
+raidPoses.src = 'assets/dave-raid-poses.png';
+const grinderFight = new Image();
+grinderFight.src = 'assets/grinder-fight.png';
+const gunPoses = new Image();
+gunPoses.src = 'assets/raid-aim.png';
 const carparkOffset = 1320;
 const grinderX = carparkOffset + 830;
 const carparkWaves = [
@@ -33,11 +41,17 @@ const carparkWaves = [
  {gate: 2380, positions: [[grinderX,439]]},
 ];
 const worksWaves = [
- {gate: 745, positions: [[530,445],[720,540],[825,490]]},
+ {gate: 745, positions: [[560,445],[690,540],[760,490]], ranged: [0,1,2], armed: true},
+ {gate: 930, positions: [[700,450],[835,520],[870,479]], ranged: [0,2], armed: true},
  {gate: 1000, positions: [[940,480]]},
 ];
 const fallDuration = .55;
 let mission=1, checkpointScore=0, defeated=0, bikeWrecked=false;
+const magazineSize=6;
+let ammo=magazineSize, reloadTime=0, shotTime=0, tracers=[], projectiles=[];
+const dodgeLabel=()=>mobileControls?'DODGE':'SPACE';
+const counterLabel=()=>mobileControls?'PUNCH / KICK':'J / K';
+function isArmed() { return mission===2 && Boolean(worksWaves[wave-1]?.armed); }
 const carparkCrewSize = carparkWaves.slice(0,-1).reduce((sum,wave)=>sum+wave.positions.length,0);
 
 function rect(x,y,w,h,c){ctx.fillStyle=c;ctx.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
@@ -82,7 +96,8 @@ function drawGrinder(x,y) {
  const bob = Math.sin(time*44)*.9;
  const feet=y-31;
  ellipse(x,feet+2,38,8,'#08172266');
- ctx.drawImage(grinderPose,x-89,feet-117+bob);
+ const height=89,width=Math.round(grinderPose.width*height/grinderPose.height);
+ ctx.drawImage(grinderPose,x-83,feet-height+bob,width,height);
  glow(x-67,feet-8+bob,26,'#ffb24b33');
 }
 function drawFallen(enemy,x) {
@@ -101,6 +116,20 @@ function drawFallen(enemy,x) {
 function drawEnemy(enemy,x,y) {
  if (enemy.grinder && grinderPose.naturalWidth) {
   drawGrinder(x,y);
+  return;
+ }
+ if (enemy.grinderBoss && grinderFight.naturalWidth && enemy.action!=='hurt') {
+  const pose=enemy.phase==='windup'?1:enemy.phase==='swing'?2:0;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(enemy.face,1);
+  ellipse(0,3,31,8,'#08172266');
+  ctx.drawImage(grinderFight,pose*264,0,264,182,-94,-171,264,182);
+  ctx.restore();
+  return;
+ }
+ if (enemy.ranged && enemy.aim>0 && enemy.action!=='hurt' && gunPoses.naturalWidth) {
+  drawGunPose(1,x,y,enemy.face);
   return;
  }
  if (!enemyReady) {
@@ -170,13 +199,25 @@ function currentHeroPose() {
  if (hero.action === 'hurt') return 8;
  return 0;
 }
-function drawHeroPose(frame) {
- ctx.drawImage(heroPoses, frame % 6 * poseWidth, Math.floor(frame / 6) * poseHeight,
+function drawHeroPose(frame, sheet=heroPoses) {
+ ctx.drawImage(sheet, frame % 6 * poseWidth, Math.floor(frame / 6) * poseHeight,
   poseWidth, poseHeight, -poseOriginX, -poseFloor, poseWidth, poseHeight);
+}
+function drawGunPose(frame,x,y,face) {
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.scale(face,1);
+ ellipse(0,3,31,8,'#08172266');
+ ctx.drawImage(gunPoses,frame*216,0,216,184,-83,-174,216,184);
+ ctx.restore();
 }
 function drawHero(x, y) {
  if (!heroPoses.naturalWidth) {
   person(x, y, hero.face, '#6d96ad', hero.action);
+  return;
+ }
+ if (mission===2 && shotTime>0 && gunPoses.naturalWidth && hero.action==='shoot') {
+  drawGunPose(0,x,y,hero.face);
   return;
  }
  ctx.save();
@@ -184,7 +225,7 @@ function drawHero(x, y) {
  ctx.scale(hero.face, 1);
  if (hero.inv > 0 && Math.floor(time * 16) % 2 === 0) ctx.globalAlpha = .85;
  ellipse(0, 3, 31, 8, '#07162166');
- drawHeroPose(currentHeroPose());
+ drawHeroPose(currentHeroPose(),mission===2&&raidPoses.naturalWidth?raidPoses:heroPoses);
  ctx.restore();
 }
 function deskScene(){street(true);drawEnemy({face:-1,action:'punch',grinder:true,step:0},831,437);ctx.fillStyle='#0e192580';ctx.fillRect(0,0,W,H);rect(0,0,549,600,'#182c35');rect(33,47,482,262,'#131f2c');rect(41,55,466,245,'#3f5b63');ctx.save();ctx.beginPath();ctx.rect(46,60,456,235);ctx.clip();ctx.translate(-300,-120);street(true);ctx.restore();rect(267,52,10,250,'#172a35');rect(39,184,470,8,'#172a35');rect(31,300,486,12,'#697b78');rect(36,313,475,5,'#0a1d28');glow(160,380,160,'#a5def016');rect(95,322,156,97,'#101e2b');rect(102,329,142,79,'#557c84');for(let i=0;i<8;i++)rect(110,341+i*7,45+(i%3)*21,2,'#b8d5c777');rect(165,419,12,23,'#344f58');rect(144,439,54,5,'#71877e');rect(23,447,496,16,'#a08468');rect(31,463,478,8,'#514e45');rect(44,470,13,130,'#142733');rect(482,470,13,130,'#142733');rect(307,432,28,20,'#d8d4b6');rect(330,435,9,12,'#d8d4b6');rect(319,413,2,12,'#b8d4c542');rect(365,370,58,114,'#11222c');rect(372,377,44,102,'#263a42');
@@ -192,9 +233,15 @@ function deskScene(){street(true);drawEnemy({face:-1,action:'punch',grinder:true
  rect(325,432,50,6,'#202f36');rect(348,420,35,10,'#a97659');rect(377,412,18,17,'#7d9eae');rect(23,447,496,16,'#a08468');rect(31,463,478,8,'#514e45');rect(388,490,7,45,'#62777b');text('17:42',58,94,19,'#d4e1bf');text('JUST ONE MORE EMAIL.',56,119,10,'#d4e1bfa0');}
 function missionWaves() { return mission===1 ? carparkWaves : worksWaves; }
 function objective() {
- if (mission===2) return wave===1 ? 'FIGHT THROUGH THE BLACK WOLVES' : 'DEFEAT THE GANG LEADER';
+ if (mission===2) {
+  if (!isArmed()) return 'FIGHT THE BLACK WOLVES LEADER';
+  return mobileControls?'SHOOT  ·  RELOAD  ·  DODGE INCOMING FIRE':'L SHOOT  ·  R RELOAD  ·  SPACE DODGE';
+ }
  if (wave<carparkWaves.length) return 'FIGHT YOUR WAY TO THE MOTORBIKE';
- return bikeWrecked ? 'TAKE DOWN THE GRINDER' : 'GET TO THE MOTORBIKE';
+ const boss=enemies.find(enemy=>enemy.grinderBoss&&enemy.hp>0);
+ if (boss?.phase==='windup') return dodgeLabel()+'  ·  DODGE THE GRINDER';
+ if (boss?.phase==='exposed') return counterLabel()+'  ·  COUNTER NOW';
+ return bikeWrecked ? 'BAIT THE SWING, DODGE, THEN COUNTER' : 'GET TO THE MOTORBIKE';
 }
 function hud() {
  rect(24,22,231,66,'#0a1b26dc');
@@ -209,7 +256,7 @@ function hud() {
  text(mission===1?'01  WOLVERHAMPTON CAR PARK':'02  CANALSIDE WORKS',856,45,12,'#e8edde');
  const progress=mission===1
   ? (wave<carparkWaves.length ? 'CREW DOWN  '+defeated+' / '+carparkCrewSize : bikeWrecked ? 'MOTORBIKE WRECKED' : 'LOCK UNDER ATTACK')
-  : (wave===2 ? 'THE GANG LEADER' : 'THE BLACK WOLVES');
+  : (isArmed() ? (reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazineSize) : 'HAND-TO-HAND');
  text(progress,856,68,11,bikeWrecked&&mission===1?C.orange:C.lime);
  if (combo>1&&comboTimer>0) text(combo+' HITS',1048,143,28,C.lime,'right');
  if (mode==='play') {
@@ -230,25 +277,41 @@ const intro = {
  end:()=>startGame(1),
 };
 const wreck = {
- lines:[['17:46 · THE CAR PARK','The grinder catches. The front wheel buckles, and Dave’s motorbike hits the concrete.']],
+ lines:[['17:46 · THE CAR PARK','The grinder catches. The front wheel folds and Dave’s Triple Black hits the concrete.']],
  art:[0],
  button:'FACE THE GRINDER',
  end:()=>{
-  enemies.find(enemy=>enemy.grinder).grinder=false;
+  const boss=enemies.find(enemy=>enemy.grinder);
+  boss.grinder=false;
+  boss.grinderBoss=true;
+  boss.phase='hunt';
   hero.inv=.5;
   mode='play';
  },
 };
 const aftermath = {
  lines:[
-  ['DAVE','The bike’s finished. Then Dave spots a tattoo under the grinder’s sleeve.'],
-  ['DAVE','The Black Wolves. I know where their boss will be. The old works by the canal.'],
-  ['20:08 · DAVE’S TERRACE','Dave slides the bookcase aside. The hidden room is just as he left it.'],
-  ['DAVE','The Black Wolves started this. I’m going to the works.'],
+  ['17:51 · THE CAR PARK','The BMW R 1250 GS is finished. Then Dave sees the wolf tattoo under the grinder’s sleeve.'],
+  ['DAVE','Black Wolves. That van will be back at the old works by the canal.'],
+  ['20:08 · DAVE’S ARMOURY','The bookcase swings open. An RAF roundel is still pinned above his old training photo.'],
+  ['DAVE','The RAF taught me to keep my head when things go loud. I’ll need that tonight.'],
+  ['20:11 · GETTING READY','Dave pulls on his orange hoodie and his red and white woolly hat. Red pompom and all.'],
+  ['20:13 · OUTSIDE DAVE’S TERRACE','The equipment cases go into the back of his Citroën C4 Picasso. The boot shuts.'],
+  ['20:42 · WOLVERHAMPTON CANALSIDE','Dave pulls up at the works. Light spills under the shutters. The Black Wolves are still inside.'],
  ],
- art:[1,1,2,2],
- button:'HEAD TO THE WORKS',
+ art:[1,1,4,4,5,6,7],
+ button:'ENTER THE WORKS',
  end:()=>startGame(2),
+};
+const showdown = {
+ lines:[
+  ['20:49 · INSIDE THE WORKS','As Dave clears the loading bay, the leader slams the shutter. Dave’s pistol skids underneath it.'],
+  ['BLACK WOLVES LEADER','All that over a motorbike?'],
+  ['DAVE','Come and find out.'],
+ ],
+ art:[3,3,3],
+ button:'FIGHT THE LEADER',
+ end:()=>{spawnWave();hero.inv=.8;mode='play';},
 };
 function startCutscene(scene) {
  clearInputs();
@@ -283,8 +346,8 @@ function spawnWave() {
  const grinder=mission===1&&wave===carparkWaves.length;
  const boss=mission===2&&wave===worksWaves.length;
  plan.positions.forEach(([x,y],i)=>{
-  const hp=boss?175:grinder?92:mission===2?62:wave===1?46:55;
-  enemies.push({x,y,hp,maxHp:hp,grinder,boss,face:-1,action:'idle',timer:0,
+  const hp=boss?175:grinder?104:mission===2?62:wave===1?46:55;
+  enemies.push({x,y,hp,maxHp:hp,grinder,boss,ranged:plan.ranged?.includes(i),aim:0,face:-1,action:'idle',timer:0,
    cool:1+i*.25,step:0,hit:0,dead:0,ride:plan.mopeds&&i<2?.65:0});
  });
 }
@@ -306,6 +369,11 @@ function startGame(chapter, retry=false) {
  enemies=[];
  particles=[];
  floaters=[];
+ ammo=magazineSize;
+ shotTime=0;
+ reloadTime=0;
+ tracers=[];
+ projectiles=[];
  mode='play';
  spawnWave();
  canvas.focus();
@@ -326,7 +394,7 @@ function resolveAttack(strike) {
  const left = hero.x + (hero.face === 1 ? near : -far);
  const right = hero.x + (hero.face === 1 ? far : -near);
  for (const enemy of enemies) {
-  if (enemy.hp <= 0 || hero.struck.has(enemy) || Math.abs(enemy.y - hero.y) > 34) continue;
+  if (enemy.hp <= 0 || (enemy.grinderBoss && enemy.phase!=='exposed') || hero.struck.has(enemy) || Math.abs(enemy.y - hero.y) > 34) continue;
   const hitLeft = Math.max(left, enemy.x - 24);
   const hitRight = Math.min(right, enemy.x + 24);
   const hitTop = Math.max(hero.y + top, enemy.y - 144);
@@ -336,27 +404,164 @@ function resolveAttack(strike) {
   const impactX = (hitLeft + hitRight) / 2;
   const impactY = (hitTop + hitBottom) / 2;
   hero.struck.add(enemy);
-  enemy.hp -= strike.damage;
-  enemy.knockback = hero.face * strike.knockback / .22;
-  enemy.hit = .22;
-  enemy.action = 'hurt';
-
+  damageEnemy(enemy,strike.damage,strike.knockback,impactX,impactY);
   combo++;
-  comboTimer = 2.4;
-  score += strike.points;
-  shake = strike.shake;
-  hitParticles(impactX, impactY, C.orange, 13);
-  floaters.push({x: impactX, y: impactY - 32, text: hero.action === 'kick' ? 'THWACK!' : combo % 3 === 0 ? 'CRACK!' : 'POW!', life: .65, color: combo % 3 === 0 ? C.lime : '#f7e5b9'});
-  tone(70, .15, 'sawtooth', .08);
-  if (enemy.hp <= 0) {
-   enemy.face=-hero.face;
-   defeated++;
-   score += 400;
-   hitParticles(impactX, impactY, C.lime, 17);
-  }
+  comboTimer=2.4;
+  score+=strike.points;
+  shake=strike.shake;
+  const label=enemy.grinderBoss?'COUNTER!':hero.action==='kick'?'THWACK!':combo%3===0?'CRACK!':'POW!';
+  floaters.push({x:impactX,y:impactY-32,text:label,life:.65,color:enemy.grinderBoss?C.lime:'#f7e5b9'});
+  tone(70,.15,'sawtooth',.08);
  }
 }
-function dodge(){if(mode!=='play'||hero.cool>0||hero.action==='hurt')return;hero.action='dodge';hero.timer=.32;hero.cool=.55;hero.inv=.45;tone(210,.13,'sine',.03)}
+function damageEnemy(enemy,damage,knockback,x,y) {
+ enemy.hp-=damage;
+ enemy.knockback=hero.face*knockback/.22;
+ enemy.hit=.22;
+ enemy.action='hurt';
+ enemy.aim=0;
+ hitParticles(x,y,C.orange,13);
+ if(enemy.hp<=0) {
+  enemy.face=-hero.face;
+  defeated++;
+  score+=400;
+  hitParticles(x,y,C.lime,17);
+ }
+}
+function dodge() {
+ if(mode!=='play'||hero.action==='hurt'||hero.action==='dodge') return;
+ const boss=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.phase==='windup'&&
+  Math.abs(e.x-hero.x)<155&&Math.abs(e.y-hero.y)<75);
+ if(hero.cool>0&&!boss) return;
+ const direction=Number(Boolean(keys.ArrowRight||keys.d))-Number(Boolean(keys.ArrowLeft||keys.a));
+ hero.dodgeDirection=direction||hero.face;
+ hero.dodgeSpeed=440;
+ if(boss) {
+  boss.dodged=true;
+  hero.dodgeSpeed=575;
+  hero.dodgeDirection=Math.sign(boss.x-hero.x)||hero.face;
+ }
+ hero.action='dodge';
+ hero.timer=.27;
+ hero.cool=boss?.27:.48;
+ hero.inv=Math.max(hero.inv,.38);
+ tone(210,.13,'sine',.03);
+}
+function reload() {
+ if(mode!=='play'||!isArmed()||ammo===magazineSize||reloadTime>0) return;
+ reloadTime=.85;
+ tone(230,.08,'triangle',.035);
+}
+function gunTarget() {
+ let target, closest=640;
+ for (const enemy of enemies) {
+  const distance=(enemy.x-hero.x)*hero.face;
+  if(enemy.hp>0&&distance>12&&distance<closest&&Math.abs(enemy.y-hero.y)<=25) {
+   target=enemy;
+   closest=distance;
+  }
+ }
+ return target;
+}
+function shoot() {
+ if(mode!=='play'||!isArmed()||hero.cool>0||reloadTime>0||hero.action==='hurt') return;
+ if(ammo===0) {reload();return}
+ ammo--;
+ shotTime=.20;
+ hero.cool=.29;
+ if(hero.action!=='dodge') {hero.action='shoot';hero.timer=.20}
+ const target=gunTarget();
+ const startX=hero.x+hero.face*71;
+ const endX=target?target.x-hero.face*14:hero.x+hero.face*620;
+ tracers.push({startX,endX,y:hero.y-110,endY:target?target.y-110:hero.y-110,life:.085});
+ tone(135,.09,'square',.07);
+ shake=3;
+ if(target) {
+  damageEnemy(target,34,14,endX,target.y-110);
+  score+=100;
+ }
+}
+function hurtDave(damage) {
+ if(hero.inv>0) return;
+ hero.hp=Math.max(0,hero.hp-damage);
+ hero.inv=.6;
+ hero.action='hurt';
+ hero.timer=.16;
+ shake=5;
+ hitParticles(hero.x,hero.y-90,'#f1c7a3');
+ tone(60,.18,'sawtooth',.06);
+ combo=0;
+ if(hero.hp<=0) endGame(false);
+}
+function updateGrinder(enemy,dt) {
+ if(enemy.action==='hurt') enemy.action='idle';
+ if(enemy.phase==='hunt') {
+  const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
+  enemy.face=Math.sign(dx)||enemy.face;
+  if(Math.abs(dx)>102) enemy.x+=enemy.face*104*dt;
+  if(Math.abs(dy)>12) enemy.y+=Math.sign(dy)*66*dt;
+  if(Math.abs(dx)<=107&&Math.abs(dy)<=24) {
+   enemy.phase='windup';
+   enemy.phaseTime=.64;
+   enemy.dodged=false;
+   tone(190,.17,'triangle',.055);
+  }
+  return;
+ }
+ enemy.phaseTime-=dt;
+ if(enemy.phaseTime>0) return;
+ if(enemy.phase==='windup') {
+  enemy.phase='swing';
+  enemy.phaseTime=.19;
+  if(!enemy.dodged&&Math.abs(hero.x-enemy.x)<=145&&Math.abs(hero.y-enemy.y)<=38) hurtDave(32);
+  hitParticles(enemy.x+enemy.face*76,enemy.y-86,'#ffc16b',15);
+  tone(95,.18,'sawtooth',.06);
+ } else if(enemy.phase==='swing'&&enemy.dodged) {
+  enemy.phase='exposed';
+  enemy.phaseTime=1.65;
+  hero.face=Math.sign(enemy.x-hero.x)||hero.face;
+ } else {
+  enemy.phase='hunt';
+ }
+}
+function updateShooter(enemy,dt) {
+ const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
+ if(enemy.aim>0) {
+  enemy.aim-=dt;
+  if(enemy.aim<=0) {
+   projectiles.push({x:enemy.x+enemy.face*65,y:enemy.y,vx:enemy.face*430,life:2.4});
+   enemy.cool=1.55;
+   tone(88,.09,'square',.034);
+  }
+  return;
+ }
+ enemy.face=Math.sign(dx)||enemy.face;
+ enemy.cool-=dt;
+ if(Math.abs(dx)>380) enemy.x+=enemy.face*73*dt;
+ if(Math.abs(dy)>10) enemy.y+=Math.sign(dy)*47*dt;
+ enemy.action=Math.abs(dx)>380||Math.abs(dy)>10?'walk':'idle';
+ enemy.step+=dt*10;
+ if(enemy.cool<=0&&Math.abs(dy)<=24&&Math.abs(dx)<=545) enemy.aim=.68;
+}
+function updateShots(dt) {
+ shotTime=Math.max(0,shotTime-dt);
+ if(reloadTime>0) {
+  reloadTime=Math.max(0,reloadTime-dt);
+  if(reloadTime===0) ammo=magazineSize;
+ }
+ for(const tracer of tracers) tracer.life-=dt;
+ tracers=tracers.filter(tracer=>tracer.life>0);
+ for(const round of projectiles) {
+  const oldX=round.x;
+  round.x+=round.vx*dt;
+  round.life-=dt;
+  if(Math.abs(round.y-hero.y)<=21&&hero.x>=Math.min(oldX,round.x)-17&&hero.x<=Math.max(oldX,round.x)+17) {
+   round.life=0;
+   hurtDave(13);
+  }
+ }
+ projectiles=projectiles.filter(round=>round.life>0&&round.x>0&&round.x<W);
+}
 function endGame(win){mode=win?'win':'lost';localStorage.setItem('lockBest',String(Math.max(score,Number(localStorage.getItem('lockBest')||0))));if(win)tone(660,.6,'triangle',.04)}
 function togglePause(){if(mode==='play'||mode==='cutscene'){previousMode=mode;mode='pause';clearInputs()}else if(mode==='pause'){mode=previousMode;canvas.focus()}}
 function update(dt) {
@@ -377,7 +582,9 @@ function update(dt) {
   hero.x += dx * 225 * dt;
   hero.y += dy * 145 * dt;
  } else if (hero.action === 'dodge') {
-  hero.x += hero.face * 440 * dt;
+  hero.x += hero.dodgeDirection * hero.dodgeSpeed * dt;
+  const counter=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.dodged&&e.phase!=='hunt');
+  if(counter) hero.face=Math.sign(counter.x-hero.x)||hero.face;
  }
  const plan = missionWaves()[wave-1];
  hero.x = Math.max(90, Math.min(plan.gate, hero.x));
@@ -397,6 +604,9 @@ function update(dt) {
   startCutscene(wreck);
   return;
  }
+ updateShots(dt);
+ if (mode!=='play') return;
+ if (keys.l) shoot();
  if (keys.j) attack('punch');
  if (keys.k) attack('kick');
  for (const enemy of enemies) {
@@ -404,7 +614,15 @@ function update(dt) {
   if (mode!=='play') return;
  }
  if (enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12)) {
-  if (wave<missionWaves().length) {
+  if (mission===2&&wave===2) {
+   projectiles=[];
+   tracers=[];
+   hero.action='idle';
+   hero.timer=0;
+   hero.cool=0;
+   hero.hp=Math.min(100,hero.hp+25);
+   startCutscene(showdown);
+  } else if (wave<missionWaves().length) {
    spawnWave();
    hero.hp=Math.min(100,hero.hp+22);
    hero.inv=Math.max(hero.inv,.8);
@@ -428,6 +646,8 @@ function updateEnemy(enemy,dt) {
  }
  if (enemy.hp<=0) {enemy.dead+=dt;return}
  if (enemy.grinder) return;
+ if (enemy.grinderBoss) {updateGrinder(enemy,dt);return}
+ if (enemy.ranged) {updateShooter(enemy,dt);return}
  if (enemy.ride>0) {
   enemy.ride-=dt;
   enemy.x-=210*dt;
@@ -447,25 +667,21 @@ function updateEnemy(enemy,dt) {
   if (enemy.cool<0) {
    enemy.timer=.28;
    enemy.cool=enemy.boss?.82:1.42;
-   if (hero.inv<=0) {
-    hero.hp=Math.max(0,hero.hp-(enemy.boss?13:7));
-    hero.inv=.6;
-    hero.action='hurt';
-    hero.timer=.16;
-    shake=5;
-    hitParticles(hero.x,hero.y-90,'#f1c7a3');
-    tone(60,.18,'sawtooth',.06);
-    combo=0;
-    if (hero.hp<=0) endGame(false);
-   }
+   hurtDave(enemy.boss?13:7);
   }
  }
  if (enemy.timer>0) {enemy.timer-=dt;enemy.action='punch'}
 }
 function showStoryPanel(panel) {
- if (!storyArt.naturalWidth) return;
- const width=storyArt.width/2,height=storyArt.height/2;
- ctx.drawImage(storyArt,panel%2*width,Math.floor(panel/2)*height,width,height,0,0,W,H);
+ if (panel===0&&wreckArt.naturalWidth) {
+  const {width,height}=wreckArt;
+  ctx.drawImage(wreckArt,width*.34,height*.37,width*.48,height*.48,0,0,W,H);
+  return;
+ }
+ const image=panel>=4?raidStory:storyArt;
+ if (!image.naturalWidth) return;
+ const tile=panel%4,width=image.width/2,height=image.height/2;
+ ctx.drawImage(image,tile%2*width,Math.floor(tile/2)*height,width,height,0,0,W,H);
 }
 function drawBattle() {
  if (mission===2 && storyArt.naturalWidth) showStoryPanel(3);
@@ -485,11 +701,28 @@ function drawBattle() {
    drawEnemy(entity,x,entity.y);
   }
   if (entity.hit>0) glow(x,entity.y-85,55,'#ffb27335');
-  if (entity.hp<entity.maxHp||entity.boss) {
+  if(entity.grinderBoss) {
+   if(entity.phase==='windup') text('! DODGE',x,entity.y-181,17,C.orange,'center');
+   if(entity.phase==='exposed') text('COUNTER NOW',x,entity.y-181,14,C.lime,'center');
+  }
+  if(entity.ranged&&entity.aim>0) {
+   line(x+entity.face*64,entity.y-110,x+entity.face*420,entity.y-110,'#ff645488',1);
+   text('!',x,entity.y-176,19,C.orange,'center');
+  }
+  if (entity.hp<entity.maxHp||entity.boss||entity.grinderBoss) {
    rect(x-28,entity.y-165,56,5,'#11272c');
    rect(x-28,entity.y-165,56*entity.hp/entity.maxHp,5,C.orange);
   }
   if (entity.boss) text('BLACK WOLVES LEADER',x,entity.y-174,11,C.orange,'center');
+ }
+ for(const tracer of tracers) line(tracer.startX-camera,tracer.y,tracer.endX-camera,tracer.endY,'#fff3acaa',2);
+ for(const round of projectiles) line(round.x-camera,round.y-110,round.x-camera-round.vx*.055,round.y-110,'#ff925c',4);
+ const target=mode==='play'&&isArmed()?gunTarget():null;
+ if(target) {
+  const x=target.x-camera,y=target.y-110;
+  ctx.strokeStyle='#ffeaa6';
+  ctx.lineWidth=2;
+  ctx.strokeRect(x-12,y-12,24,24);
  }
  for (const p of particles) rect(p.x-camera,p.y,4,4,p.color);
  for (const f of floaters) {
@@ -514,7 +747,7 @@ function draw() {
   if (cutscene===intro) {
    if (sceneStep<2) deskScene();
    else {street(true);drawGrinder(830,439);drawHero(660,486)}
-  } else if (storyArt.naturalWidth) {
+  } else if ((cutscene.art[sceneStep]>=4?raidStory:storyArt).naturalWidth) {
    showStoryPanel(cutscene.art[sceneStep]);
   } else {
    street();
@@ -525,7 +758,7 @@ function draw() {
  ctx.restore();
 }
 function loop(ts){const dt=Math.min(.033,(ts-last)/1000||.016);last=ts;if(mode!=='pause')time+=dt;update(dt);renderFrame();requestAnimationFrame(loop)}
-window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys[e.key.length===1?e.key.toLowerCase():e.key]=true;if(e.repeat)return;if(e.key==='Enter'&&mobileControls)requestMobilePresentation();if(e.key==='Enter')next();if(e.key.toLowerCase()==='p'||e.key==='Escape')togglePause();if(e.key===' ')dodge();if(e.key.toLowerCase()==='j')attack('punch');if(e.key.toLowerCase()==='k')attack('kick')});window.addEventListener('keyup',e=>keys[e.key.length===1?e.key.toLowerCase():e.key]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(mode==='play')togglePause()});
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys[e.key.length===1?e.key.toLowerCase():e.key]=true;if(e.repeat)return;if(e.key==='Enter'&&mobileControls)requestMobilePresentation();if(e.key==='Enter')next();if(e.key.toLowerCase()==='p'||e.key==='Escape')togglePause();if(e.key===' ')dodge();if(e.key.toLowerCase()==='j')attack('punch');if(e.key.toLowerCase()==='k')attack('kick');if(e.key.toLowerCase()==='l')shoot();if(e.key.toLowerCase()==='r')reload()});window.addEventListener('keyup',e=>keys[e.key.length===1?e.key.toLowerCase():e.key]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(mode==='play')togglePause()});
 
 let mobileControls=false,rotatedMobile=false,mobilePresentationRequested=false;
 let viewport={width:0,height:0,screenWidth:0,screenHeight:0,dpr:1,scale:1,x:0,y:0,rotated:false};
@@ -582,6 +815,8 @@ function resizeViewport(){
   make('j','PUNCH',width-12-2*size-gap,controlTop+size+gap),make('k','KICK',width-12-size,controlTop),
   make(' ','DODGE',width-12-size,controlTop+2*(size+gap))
  ];
+ touchButtons.push(make('l','SHOOT',width-12-2*size-gap,controlTop+2*(size+gap)),
+  make('r','RELOAD',width-12-2*size-gap,controlTop));
  const toolbarY=Math.max(8,height-40);
  systemButtons=[{label:'SOUND',x:width/2-101,y:toolbarY,w:64,h:34,action:toggleSound},
  {label:'PAUSE',x:width/2-32,y:toolbarY,w:64,h:34,action:togglePause},
@@ -593,7 +828,7 @@ function renderFrame(){
  ctx.setTransform(v.dpr*v.scale,0,0,v.dpr*v.scale,v.dpr*v.x,v.dpr*v.y);ctx.save();ctx.beginPath();ctx.rect(0,0,W,H);ctx.clip();draw();drawInterface();ctx.restore();
  if(mobileControls){
   ctx.setTransform(v.dpr,0,0,v.dpr,0,0);
-  if(mode==='play')for(const b of touchButtons){
+  if(mode==='play')for(const b of activeTouchButtons()){
    rect(b.x,b.y,b.w,b.h,keys[b.key]?'#e6ca8b':'#182737e8');ctx.strokeStyle=keys[b.key]?'#ffe8b5':'#6b7e8c';ctx.lineWidth=1.5;ctx.strokeRect(b.x+.75,b.y+.75,b.w-1.5,b.h-1.5);
    text(b.label,b.x+b.w/2,b.y+b.h/2+(b.key.startsWith('Arrow')?8:4),b.key.startsWith('Arrow')?26:11,keys[b.key]?'#101a24':'#f1e6cb','center');
   }
@@ -603,7 +838,8 @@ function renderFrame(){
 function pointerPosition(e){const box=canvas.getBoundingClientRect();const screenX=(e.clientX-box.left)*viewport.screenWidth/box.width,screenY=(e.clientY-box.top)*viewport.screenHeight/box.height;return viewport.rotated?{x:screenY,y:viewport.height-screenX}:{x:screenX,y:screenY}}
 function containsPoint(b,p){return p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.h}
 function releasePointer(id){const key=pointerKeys.get(id);pointerKeys.delete(id);if(key&&!Array.from(pointerKeys.values()).includes(key))keys[key]=false}
-function holdButton(e,p){const button=touchButtons.find(b=>containsPoint(b,p));if(button&&pointerKeys.get(e.pointerId)===button.key)return;releasePointer(e.pointerId);if(button){pointerKeys.set(e.pointerId,button.key);keys[button.key]=true;if(button.key===' ')dodge();else if(button.key==='j')attack('punch');else if(button.key==='k')attack('kick')}}
+function activeTouchButtons(){return isArmed()?touchButtons:touchButtons.filter(b=>b.key!=='l'&&b.key!=='r')}
+function holdButton(e,p){const button=activeTouchButtons().find(b=>containsPoint(b,p));if(button&&pointerKeys.get(e.pointerId)===button.key)return;releasePointer(e.pointerId);if(button){pointerKeys.set(e.pointerId,button.key);keys[button.key]=true;if(button.key===' ')dodge();else if(button.key==='j')attack('punch');else if(button.key==='k')attack('kick');else if(button.key==='l')shoot();else if(button.key==='r')reload()}}
 canvas.addEventListener('pointerdown',e=>{
  e.preventDefault();canvas.focus();if(e.pointerType==='touch'&&!mobileControls){mobileControls=true;resizeViewport()}if(mobileControls)requestMobilePresentation();
  const p=pointerPosition(e);
