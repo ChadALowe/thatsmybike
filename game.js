@@ -110,6 +110,10 @@ const warehouseControls=new Image();
 warehouseControls.src='assets/warehouse-controls.png';
 const roofArt=new Image();
 roofArt.src='assets/warehouse-roof.jpg';
+const memoryArt=new Image();
+memoryArt.src='assets/dave-and-mick.jpg';
+const raidShutter={left:690,right:785,y:520,shutter:true};
+const pumpPartition={left:654,right:737,y:459,shutter:true};
 const chapterArt=new Image();
 chapterArt.src='assets/bay3-rooms.jpg';
 const chapterProps=new Image();
@@ -120,12 +124,13 @@ const checkpoints={
  towpath:{chapter:3,wave:1,label:'The towpath'},
  bridge:{chapter:3,wave:2,label:'Under the bridge'},
  ...Object.fromEntries(worksWaves.map((room,i)=>[room.id,{chapter:2,wave:i+1,label:room.label}])),
+ dawn:{chapter:2,wave:worksWaves.length,label:'The morning after'},
 };
 let mission=1,defeated=0,bikeWrecked=false,towpathKey=null,checkpointNotice=0;
 let checkpoint=readCheckpoint();
 const magazineSize=6;
 let ammo=magazineSize,reloadTime=0,shotTime=0,tracers=[],projectiles=[];
-let alerted=false,crouched=false,passcard=null,hasCard=false,hasAutomatic=false;
+let alerted=false,raidAlarm=false,crouched=false,passcard=null,hasCard=false,hasAutomatic=false;
 let scope=null,scopePointer=null;
 const dodgeLabel=()=>mobileControls?'DODGE':'SPACE';
 const counterLabel=()=>mobileControls?'PUNCH / KICK':'J / K';
@@ -143,7 +148,7 @@ function text(str,x,y,size=12,c='#e8edde',align='left'){ctx.fillStyle=c;ctx.font
 function ellipse(x,y,rx,ry,c){ctx.fillStyle=c;ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fill()}
 function noise(n){return (Math.sin(n*127.1+311.7)*43758.5453)%1}
 function glow(x,y,r,c){const g=ctx.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,c);g.addColorStop(1,'transparent');ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2)}
-function tone(freq=100,duration=.1,type='square',vol=.04){if(!sound)return;audioCtx??=new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(Math.max(30,freq/3),audioCtx.currentTime+duration);g.gain.setValueAtTime(vol,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+duration);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+duration)}
+function tone(freq=100,duration=.1,type='square',vol=.04,delay=0){if(!sound)return;audioCtx??=new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain(),start=audioCtx.currentTime+delay;o.type=type;o.frequency.setValueAtTime(freq,start);o.frequency.exponentialRampToValueAtTime(Math.max(30,freq/3),start+duration);g.gain.setValueAtTime(vol,start);g.gain.exponentialRampToValueAtTime(.001,start+duration);o.connect(g);g.connect(audioCtx.destination);o.start(start);o.stop(start+duration)}
 function city(){const g=ctx.createLinearGradient(0,0,0,600);g.addColorStop(0,'#101b2d');g.addColorStop(.5,'#324250');g.addColorStop(1,'#152429');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
  for(let i=0;i<20;i++){let x=i*90-(camera*.18)%90,h=65+Math.abs(noise(i+3))*145;rect(x,240-h,68,h,'#1b2b3c');rect(x+6,236-h,55,4,'#34454e');for(let r=0;r<6;r++)for(let c=0;c<4;c++)if(noise(i*8+r*7+c)>.1)rect(x+10+c*13,252-h+r*21,5,9,r%3===0?'#96795b':'#415567')}
  glow(860,80,160,'#b7cdba10');ellipse(860,76,23,23,'#becbc1');ellipse(850,69,23,23,'#263744');
@@ -330,17 +335,25 @@ function deskScene(){street(true);drawEnemy({face:-1,action:'punch',grinder:true
  ctx.save();ctx.beginPath();ctx.rect(280,305,175,142);ctx.clip();if(heroPoses.naturalWidth){ctx.translate(386,520);ctx.scale(-1,1);drawHeroPose(0)}else person(387,520,-1,'#6d96ad');ctx.restore();
  rect(325,432,50,6,'#202f36');rect(348,420,35,10,'#a97659');rect(377,412,18,17,'#7d9eae');rect(23,447,496,16,'#a08468');rect(31,463,478,8,'#514e45');rect(388,490,7,45,'#62777b');text('17:42',58,94,19,'#d4e1bf');text('JUST ONE MORE EMAIL.',56,119,10,'#d4e1bfa0');}
 function missionWaves() {return mission===1?carparkWaves:mission===2?worksWaves:towpathWaves}
-function activeCover() {return worksRoom()?.cover||[]}
+function activeCover() {
+ const room=worksRoom();
+ if(!room) return [];
+ const cover=room.cover||[];
+ if(raidAlarm&&room.id==='dispatch') return [...cover,raidShutter];
+ const leader=room.id==='leader'?enemies.find(e=>e.boss):null;
+ if(leader?.bossStage>=1) return [...cover,{...pumpPartition,drop:leader.bossStage===1&&leader.phase==='transition'?Math.max(0,leader.phaseTime/.85)*80:0}];
+ return cover;
+}
 function arenaDepth() {return missionWaves()[wave-1]?.depth||[432,558]}
 function readCheckpoint() {
  try {
   const saved=JSON.parse(localStorage.getItem(saveKey));
-  if(saved&&Object.hasOwn(checkpoints,saved.id)&&Number.isSafeInteger(saved.score)&&saved.score>=0) return saved;
+  if(saved&&Object.hasOwn(checkpoints,saved.id)&&Number.isSafeInteger(saved.score)&&saved.score>=0) return {id:saved.id,score:saved.score,alarm:saved.alarm===true};
  } catch {}
  return null;
 }
 function saveCheckpoint(id) {
- checkpoint={id,score};
+ checkpoint={id,score,alarm:raidAlarm};
  checkpointNotice=time+2.1;
  try {localStorage.setItem(saveKey,JSON.stringify(checkpoint))} catch {}
 }
@@ -355,7 +368,8 @@ function objective() {
   if(room.id==='leader') {
    const leader=enemies.find(e=>e.boss&&e.hp>0);
    if(leader?.phase==='open') return 'COUNTER NOW  ·  THE LEADER IS OPEN';
-   return leader?.bossStage===1?'CHANGE LANES OR USE COVER  ·  CLOSE IN AFTER THE BURST':'READ THE WINDUP  ·  DODGE AND COUNTER';
+   if(leader?.bossStage===2) return leader.steamActive?'STEAM VENTING  ·  CLEAR THE LOWER LANE':'WATCH THE STEAM  ·  DODGE BOTH CHARGES';
+   return leader?.bossStage===1?'USE THE STEEL PARTITION  ·  CLOSE IN AFTER THE BURST':'READ THE WINDUP  ·  DODGE AND COUNTER';
   }
   if(room.stealth) {
    if(passcard) return alerted?'PICK UP THE PASS  ·  CLEAR THE GUARDS':'PICK UP THE DISPATCH PASS';
@@ -393,6 +407,9 @@ function hud() {
   ? (wave<carparkWaves.length ? 'CREW DOWN  '+defeated+' / '+carparkCrewSize : bikeWrecked ? 'MOTORBIKE WRECKED' : 'LOCK UNDER ATTACK')
   : (isStealth()?(alerted?'ALARM RAISED':crouched?'CROUCHED':'STANDING'):isArmed()?(reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
  text(progress,856,68,11,bikeWrecked&&mission===1?C.orange:C.lime);
+ if(mission===2&&['stock','dispatch','armory'].includes(worksRoom().id)) {
+  text(raidAlarm?'SECURITY  ·  ALERT':'SECURITY  ·  QUIET',856,83,8,raidAlarm?C.orange:'#a1b8b7');
+ }
  if (combo>1&&comboTimer>0) text(combo+' HITS',1048,143,28,C.lime,'right');
  if (mode==='play') {
   if(checkpointNotice>time) {
@@ -416,16 +433,18 @@ function hud() {
 }
 const intro = {
  lines:[
-  ['17:42 · WOLVERHAMPTON','Dave shuts down for the night. The car park should be empty by now.'],
-  ['DAVE','A van and two mopeds. What are they doing here?'],
-  ['THE CAR PARK','Sparks jump from the front wheel of Dave’s BMW. Someone is cutting the lock.'],
-  ['DAVE','They’re between me and the bike. I’m going down.'],
+  ['17:42 · WOLVERHAMPTON','Dave opens a photo to send to Mick. They took it the night the BMW finally turned over.'],
+  ['MICK · LAST SUMMER','That’s your half of the garage back. My kettle stays where it is.'],
+  ['DAVE · THE OFFICE','A van and two mopeds. What are they doing here?'],
+  ['THE CAR PARK','Sparks jump from the BMW’s front wheel. Someone is cutting the lock.'],
+  ['DAVE','That’s my bike.'],
  ],
+ shots:[{memory:0},{memory:1},{intro:1},{intro:2},{intro:3}],
  button:'GET OUTSIDE',
  end:()=>{clearCheckpoint();startGame(1)},
 };
 const wreck = {
- lines:[['17:46 · THE CAR PARK','The grinder catches. The front wheel folds and Dave’s Triple Black hits the concrete.']],
+ lines:[['17:46 · THE CAR PARK','The grinder catches. The BMW’s front wheel folds. Dave hears the tank hit the concrete.']],
  art:[0],
  button:'FACE THE GRINDER',
  end:()=>{
@@ -456,14 +475,15 @@ const underBridge={
 const aftermath = {
  lines:[
   ['18:03 · THE RAILWAY BRIDGE','A brass key lies beside the rider. Its tag reads BAY 3.'],
-  ['DAVE','Bay 3. The old works by the canal. Now I know where the van’s going.'],
+  ['DAVE','Bay 3. I’m taking this home. Mick will know the works.'],
   ['20:08 · DAVE’S ARMOURY','The bookcase swings open. An RAF roundel is still pinned above his old training photo.'],
-  ['DAVE','The RAF taught me to keep my head when things go loud. I’ll need that tonight.'],
   ['20:11 · GETTING READY','Dave pulls on his orange hoodie and his red and white woolly hat. Red pompom and all.'],
+  ['MICK · ON THE PHONE','Bay 3. Dispatch is through receiving. Dave, we can fix the bike again. You don’t have to do this.'],
+  ['DAVE','I saw a rack of stripped bikes on the van. I’m going to find out who sent it.'],
   ['20:13 · OUTSIDE DAVE’S TERRACE','The equipment cases go into the back of his Citroën C4 Picasso. The boot shuts.'],
   ['20:42 · BAY 3','Dave parks the Picasso. He spots movement on the roof and takes the long case out of the boot.'],
  ],
- art:[null,null,4,4,5,6,7],
+ art:[null,null,4,5,null,null,6,7],
  button:'LOOK THROUGH THE SCOPE',
  end:()=>enterCheckpoint('scope'),
 };
@@ -483,20 +503,39 @@ const receiving={
  room:4,button:'ENTER RECEIVING',end:()=>enterCheckpoint('stock'),
 };
 const dispatch={
- lines:[['20:55 · DISPATCH','The marked guard has the store pass. Dave needs it to get to the pump hall.']],
+ get lines(){return raidAlarm?[
+  ['RADIO · DISPATCH','He’s through receiving. Drop the lower shutter and put someone on the pass.'],
+  ['DAVE','They know I’m here. I’ll take the upper aisle.'],
+ ]:[
+  ['BEHIND THE DISPATCH DOOR','“Boss is in the pump hall. Keep his automatic ready. And get those frames on the next van.”'],
+  ['DAVE','The guard with the pass is still doing his rounds.'],
+ ]},
  room:5,button:'ENTER DISPATCH',end:()=>enterCheckpoint('dispatch'),
 };
 const stores={
- lines:[['21:01 · LOCKED STORES','The pass opens the cage. There’s an automatic by the door, and more Wolves beyond the racks.']],
+ get lines(){return [[
+  '21:01 · LOCKED STORES',
+  raidAlarm?'The alarm reaches the cage. An extra guard takes up position inside the cage.':
+   'The pass opens the cage. There’s an automatic by the door. The Wolves inside haven’t heard the alarm.',
+ ]] },
  room:6,button:'ENTER THE STORES',end:()=>enterCheckpoint('armory'),
 };
 const showdown = {
  lines:[
   ['21:08 · THE PUMP HALL','The leader slams a steel gate between Dave and the automatic. Dave steps into the pump hall empty-handed.'],
-  ['BLACK WOLVES LEADER','Should’ve stayed in the car park, Dave.'],
-  ['DAVE','You first.'],
+  ['BLACK WOLVES LEADER','Your BMW was one line on a list. You want to see the rest?'],
+  ['DAVE','Leave it where it is.'],
  ],
  room:7,button:'FIGHT THE LEADER',end:()=>enterCheckpoint('leader'),
+};
+const epilogue={
+ lines:[
+  ['05:58 · WOLVERHAMPTON','By dawn, the list is with the police. Several owners will get a call about their bikes.'],
+  ['MICK','Tank’s gone. Frame might be all right. Remember what we said the first time?'],
+  ['DAVE','Put the kettle on.'],
+ ],
+ shots:[{memory:3},{memory:3},{memory:3}],
+ button:'FINISH',end:()=>endGame(true),
 };
 const roomExit={scope:roofClear,yard:workshopDoor,workshop:receiving,stock:dispatch,dispatch:stores,armory:showdown};
 let sceneStartedAt=0;
@@ -506,7 +545,8 @@ function startCutscene(scene) {
  sceneStep=0;
  sceneStartedAt=time;
  mode='cutscene';
- tone(320,.08,'sine',.025);
+ if(scene===epilogue) soundtrackCue('dawn');
+ else tone(320,.08,'sine',.025);
  canvas.focus();
 }
 function beginIntro() {
@@ -535,9 +575,12 @@ function spawnWave() {
  const grinder=mission===1&&wave===carparkWaves.length;
  const boss=plan.id==='leader';
  const rider=mission===3&&wave===2;
- plan.positions.forEach(([x,y,role],i)=>{
+ const extra=raidAlarm&&plan.id==='dispatch'?[[955,466,'charger']]:
+  raidAlarm&&plan.id==='armory'?[[965,430,'guard']]:[];
+ const positions=[...plan.positions,...extra];
+ positions.forEach(([x,y,role],i)=>{
   const style=boss?'leader':role||'bruiser';
-  const ranged=plan.ranged?.includes(i);
+  const ranged=plan.ranged?.includes(i)||raidAlarm&&plan.id==='dispatch'&&i===2;
   const hp=boss?300:grinder?114:rider?115:ranged?68:enemyStyles[style].hp;
   enemies.push({x,y,hp,maxHp:hp,grinder,boss,rider,ranged,style,automatic:plan.automatic&&ranged,
    phase:'stalk',bossStage:0,phaseTime:0,
@@ -546,7 +589,7 @@ function spawnWave() {
    aim:0,face:-1,action:'idle',timer:0,cool:.65+i*.21,step:0,hit:0,dead:0,ride:plan.mopeds&&i<2?.65:0});
  });
 }
-function startGame(chapter,firstWave=1,startingScore=0) {
+function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
  clearInputs();
  mission=chapter;
  Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,chain:0,chainTime:0,buffer:null,connected:false});
@@ -573,8 +616,10 @@ function startGame(chapter,firstWave=1,startingScore=0) {
  tracers=[];
  projectiles=[];
  mode='play';
+ raidAlarm=chapter===2&&alarmAtEntry;
+ alerted=raidAlarm&&worksWaves[firstWave-1]?.id==='dispatch';
  spawnWave();
- alerted=false;
+ if(worksRoom()?.stealth) soundtrackCue(alerted?'alarm':'patrol');
  crouched=false;
  passcard=null;
  hasCard=false;
@@ -585,13 +630,15 @@ function startGame(chapter,firstWave=1,startingScore=0) {
 }
 function enterCheckpoint(id) {
  const {chapter,wave:firstWave}=checkpoints[id];
- startGame(chapter,firstWave,score);
+ const alarm=raidAlarm;
+ startGame(chapter,firstWave,score,alarm);
  saveCheckpoint(id);
 }
 function resumeCheckpoint() {
  if(!checkpoint) {startGame(1);return}
  const {chapter,wave:firstWave}=checkpoints[checkpoint.id];
- startGame(chapter,firstWave,checkpoint.score);
+ startGame(chapter,firstWave,checkpoint.score,checkpoint.alarm);
+ if(checkpoint.id==='dawn') startCutscene(epilogue);
 }
 function retryMission() {
  if(checkpoint&&checkpoints[checkpoint.id].chapter===mission) resumeCheckpoint();
@@ -729,7 +776,7 @@ function coverBetween(start,end,lane) {
  const forward=end>start;
  let nearest;
  for(const cover of activeCover()) {
-  if(Math.abs(lane-cover.y)>21) continue;
+  if(Math.abs(lane-cover.y)>21||cover.drop>24) continue;
   const edge=forward?cover.left:cover.right;
   if(forward?(end<cover.left||start>=cover.right):(end>cover.right||start<=cover.left)) continue;
   const stop=forward?Math.max(start,edge):Math.min(start,edge);
@@ -738,7 +785,7 @@ function coverBetween(start,end,lane) {
  return nearest;
 }
 function blockedPosition(x,y) {
- return activeCover().some(c=>x>c.left-12&&x<c.right+12&&Math.abs(y-c.y)<18);
+ return activeCover().some(c=>!(c.drop>24)&&x>c.left-12&&x<c.right+12&&Math.abs(y-c.y)<18);
 }
 function gunTarget() {
  let target, closest=640;
@@ -974,7 +1021,10 @@ function update(dt) {
  } else if(enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12)) {
   if(mission===2) {
    const room=worksRoom();
-   if(room.id==='leader') endGame(true);
+   if(room.id==='leader') {
+    saveCheckpoint('dawn');
+    startCutscene(epilogue);
+   }
    else if(!room.stealth) startCutscene(roomExit[room.id]);
   } else if(mission===3) {
    if(wave===1) startCutscene(underBridge);
@@ -1005,6 +1055,14 @@ function updateEnemy(enemy,dt) {
   if (enemy.hp>0&&!enemy.boss) return;
  }
  if (enemy.hp<=0) {enemy.dead+=dt;return}
+ if(!enemy.grinder&&!enemy.grinderBoss&&!enemy.ride&&Math.abs(enemy.y-hero.y)<25) {
+  const gap=enemy.x-hero.x;
+  if(Math.abs(gap)<42) {
+   const direction=Math.sign(gap)||-enemy.face;
+   const x=enemy.x+direction*Math.min(42-Math.abs(gap),195*dt);
+   if(!blockedPosition(x,enemy.y)) enemy.x=x;
+  }
+ }
  if (enemy.boss) {
   updateLeader(enemy,dt);
   enemy.x=Math.max(80,Math.min(1010,enemy.x));
@@ -1084,8 +1142,9 @@ function toggleCrouch() {
 function raiseAlarm() {
  if(alerted) return;
  alerted=true;
+ raidAlarm=true;
  floaters.push({x:hero.x,y:hero.y-148,text:'SPOTTED',life:1.25,color:C.orange});
- tone(260,.28,'square',.045);
+ soundtrackCue('alarm');
 }
 function knifeTarget() {
  return enemies.find(enemy=>enemy.hp>0&&Math.abs(enemy.x-hero.x)<70&&
@@ -1154,20 +1213,46 @@ function putRound(enemy,lane,speed,damage) {
  projectiles.push({x:enemy.x,y:lane,vx:enemy.face*speed,life:2.45,damage});
  tone(88,.08,'square',.027);
 }
+// Short motifs reinforce the on-screen tells. They respect the existing sound toggle.
+const cues={
+ patrol:[[146,.21,0],[174,.28,.19]],
+ alarm:[[266,.19,0],[196,.21,.18],[266,.28,.36]],
+ sweep:[[93,.25,0],[123,.26,.20]],
+ partition:[[84,.40,0],[116,.31,.30],[174,.23,.52]],
+ steam:[[110,.32,0],[82,.34,.22],[138,.35,.43]],
+ dawn:[[130.81,.55,0],[164.81,.55,.30],[196,.8,.61]],
+};
+function soundtrackCue(name) {
+ if(!sound) return;
+ for(const [pitch,length,delay] of cues[name]) tone(pitch,length,name==='dawn'?'sine':'triangle',.045,delay);
+}
+function updateSteam(enemy,dt) {
+ if(enemy.bossStage!==2||enemy.phase==='transition') return;
+ enemy.steamClock=(enemy.steamClock+dt)%5.2;
+ enemy.steamActive=enemy.steamClock>=3.05&&enemy.steamClock<4.35;
+ if(enemy.steamActive&&Math.abs(hero.y-534)<21&&hero.x>458&&hero.x<695) hurtDave(12);
+}
 const leaderNames=['01  SWEEP','02  AUTOMATIC BURSTS','03  DOUBLE CHARGE'];
 function updateLeader(enemy,dt) {
  const nextStage=enemy.hp<=100?2:enemy.hp<=200?1:0;
  if(nextStage>enemy.bossStage) {
   enemy.bossStage=nextStage;
+  enemy.steamClock=0;
+  enemy.steamActive=false;
   enemy.phase='transition';
   enemy.phaseTime=.85;
   enemy.action='guard';
   enemy.hit=0;
   projectiles=[];
   shake=10;
-  tone(95,.29,'triangle',.072);
+  soundtrackCue(nextStage===1?'partition':'steam');
   return;
  }
+ if(enemy.bossStage===1&&enemy.phase==='transition') {
+  enemy.x+=(918-enemy.x)*Math.min(1,dt*5);
+  enemy.y+=(459-enemy.y)*Math.min(1,dt*5);
+ }
+ updateSteam(enemy,dt);
  const stage=enemy.bossStage;
  const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
  if(enemy.phase==='stalk') {
@@ -1183,7 +1268,7 @@ function updateLeader(enemy,dt) {
    enemy.action='windup';
    enemy.lane=hero.y;
    enemy.remaining=stage===0?1:stage===1?3:2;
-   tone(216,.16,'triangle',.045);
+   soundtrackCue(stage===0?'sweep':stage===1?'partition':'steam');
   }
   return;
  }
@@ -1341,6 +1426,34 @@ function drawChapterProp(frame,x,y,w,h) {
  const width=chapterProps.width/3;
  ctx.drawImage(chapterProps,frame*width,0,width,chapterProps.height,x,y,w,h);
 }
+function drawSteelShutter(shutter,x) {
+ const width=shutter.right-shutter.left,y=shutter.y-135-(shutter.drop||0);
+ rect(x-5,y-6,width+10,145,'#151d22');
+ rect(x,y,width,134,'#364746');
+ for(let row=0;row<11;row++) {
+  rect(x,y+row*12,width,2,'#17252b');
+  rect(x+2,y+row*12+2,width-4,2,'#657674');
+ }
+ rect(x,y+124,width,9,'#bf975e');
+ for(let i=0;i<width-7;i+=16) {
+  poly([[x+i,y+133],[x+i+7,y+124],[x+i+13,y+124],[x+i+6,y+133]],'#2d3333');
+ }
+}
+function drawPumpSteam(leader) {
+ if(leader.steamClock<2.2||leader.steamClock>=4.35) return;
+ const active=leader.steamActive;
+ rect(458,513,237,41,active?'#c5dbe32c':'#f7ad6453');
+ if(active) {
+  for(let i=0;i<22;i++) {
+   const life=(time*(.9+i%3*.28)+i*.073)%1;
+   const x=560+(i-10)*life*11+Math.sin(i+time*4)*9;
+   ellipse(x,536-life*(35+i%4*27),10+life*16,5+life*10,'rgba(198,226,222,'+(.17*(1-life))+')');
+  }
+ } else {
+  line(458,513,695,513,'#f7ad64aa',2);
+  text('STEAM',576,507,12,'#ffc387','center');
+ }
+}
 function drawBattle() {
  if(isScoped()) {drawScope();return}
  if(mission===3) drawRoom(wave-1);
@@ -1357,6 +1470,12 @@ function drawBattle() {
   text('BAY 3',towpathKey.x,y-22,14,C.lime,'center');
  }
 
+ if(raidAlarm&&['dispatch','armory'].includes(worksRoom()?.id)) {
+  const strength=.11+Math.sin(time*3)*.035;
+  glow(890,126,160,'rgba(240,63,44,'+strength+')');
+ }
+ const leader=enemies.find(e=>e.boss&&e.hp>0);
+ if(leader?.bossStage===2) drawPumpSteam(leader);
  if(isStealth()) drawStealth();
  if(worksRoom()?.automatic&&!hasAutomatic) {
   glow(219,458,31,'#fac26b40');
@@ -1369,7 +1488,11 @@ function drawBattle() {
  for (const entity of objects) {
   const x=entity.x-camera;
   if (x<-150||x>W+150) continue;
-  if(entity.cover) {drawChapterProp(entity.frame,x,entity.y-114,entity.right-entity.left,119);continue}
+  if(entity.cover) {
+   if(entity.shutter) drawSteelShutter(entity,x);
+   else drawChapterProp(entity.frame,x,entity.y-114,entity.right-entity.left,119);
+   continue;
+  }
   if (entity.player) {drawHero(x,entity.y);continue}
   if (entity.hp<=0) {drawFallen(entity,x);continue}
   if (entity.ride>0) {
@@ -1468,6 +1591,18 @@ function drawGetaway() {
   line(x,y,x-7,y+15,'#c3e2e42c');
  }
 }
+function drawStoryShot(shot) {
+ const image=shot.memory!==undefined?memoryArt:introArt;
+ if(!image.naturalWidth) return false;
+ const panel=shot.memory??shot.intro;
+ const sw=image.width/2,sh=image.height/2;
+ const age=time-sceneStartedAt;
+ const zoom=3+Math.min(16,Math.max(0,age)*4);
+ ctx.drawImage(image,panel%2*sw+zoom,Math.floor(panel/2)*sh+zoom/2,sw-zoom*2,sh-zoom,0,0,W,H);
+ const fade=Math.max(0,1-age/.28);
+ if(fade>0) rect(0,0,W,H,'rgba(4,12,21,'+fade+')');
+ return true;
+}
 function draw() {
  ctx.save();
  if (shake>0&&mode==='play') ctx.translate(Math.sin(time*116)*shake*.6,Math.cos(time*142)*shake*.39);
@@ -1481,15 +1616,12 @@ function draw() {
  } else if (mode==='cutscene'||(mode==='pause'&&previousMode==='cutscene')) {
   if (cutscene===getaway) {
    drawGetaway();
-  } else if (cutscene===intro) {
-   if(introArt.naturalWidth) {
-    const sw=introArt.width/2,sh=introArt.height/2;
-    const zoom=4+Math.min(14,(time-sceneStartedAt)*4);
-    ctx.drawImage(introArt,sceneStep%2*sw+zoom,Math.floor(sceneStep/2)*sh+zoom/2,sw-zoom*2,sh-zoom,0,0,W,H);
-    const fade=Math.max(0,1-(time-sceneStartedAt)/.22);
-    if(fade>0) rect(0,0,W,H,'rgba(4,12,21,'+fade+')');
-   } else if (sceneStep<2) deskScene();
-   else {street(true);drawGrinder(830,439);drawHero(660,486)}
+  } else if (cutscene.shots) {
+   const shot=cutscene.shots[sceneStep];
+   if(!drawStoryShot(shot)) {
+    if(cutscene===intro&&sceneStep<3) deskScene();
+    else street(true);
+   }
   } else if(cutscene.room!==undefined) {
    drawRoom(cutscene.room);
    if(cutscene===underBridge&&escapeVehicles.naturalWidth) {
@@ -1508,6 +1640,8 @@ function draw() {
    glow(550,276,160,'#f6b84930');
    drawChapterProp(2,472,202,156,125);
    text('BAY 3',550,385,34,'#f5d398','center');
+  } else if(cutscene===aftermath&&(sceneStep===4||sceneStep===5)&&memoryArt.naturalWidth) {
+   drawStoryShot({memory:2});
   } else if ((cutscene.art[sceneStep]>=4?raidStory:storyArt).naturalWidth) {
    showStoryPanel(cutscene.art[sceneStep]);
   } else {
@@ -1562,14 +1696,16 @@ function drawInterface(){
   rect(30,top,1040,114,'#0b1827f4');
   rect(30,top,4,114,'#eaa15a');
   text(speaker,52,top+29,14,'#eaa15a');
-  if(cutscene===intro) text('0'+(sceneStep+1)+' / 04',1040,top+29,12,'#b7c7c9','right');
+  if(cutscene===intro) text('0'+(sceneStep+1)+' / 0'+cutscene.lines.length,1040,top+29,12,'#b7c7c9','right');
   wrapText(dialogue,52,top+59,976,19);
   text(sceneStep===cutscene.lines.length-1?cutscene.button+' >':'CONTINUE >',1040,top+100,13,'#ddd8bd','right');
  }else if(['pause','win','lost'].includes(mode)){
   rect(0,0,W,H,'#07131ce0');const win=mode==='win',paused=mode==='pause';
-  text(paused?'PAUSED':win?'THE BLACK WOLVES ARE DONE':'CLOCKED OUT',W/2,230,48,'#eee9db','center');
+  text(paused?'PAUSED':win?'ONE LONG NIGHT':'CLOCKED OUT',W/2,230,48,'#eee9db','center');
   const message=paused?'':win?score.toLocaleString()+' POINTS':checkpoint?'Retry from '+checkpoints[checkpoint.id].label+'.':'Dave went down. Try the car park again.';
-  text(message,W/2,278,17,'#b6c1b8','center');menuButton(paused?'RESUME':win?'PLAY AGAIN':'TRY AGAIN',410,320);
+  text(message,W/2,278,17,'#b6c1b8','center');
+  if(win) text(raidAlarm?'WAREHOUSE ALERTED':'WAREHOUSE INFILTRATED QUIETLY',W/2,302,11,'#e4b87f','center');
+  menuButton(paused?'RESUME':win?'PLAY AGAIN':'TRY AGAIN',410,320);
   if(paused){text('RESTART',W/2,410,15,'#adb9b2','center');text('REPLAY INTRO',W/2,451,15,'#adb9b2','center')}
  }
  if(!mobileControls){text(sound?'M: SOUND ON':'M: SOUND OFF',W-190,589,10,'#b1bcb0','right');text('P: PAUSE',W-94,589,10,'#b1bcb0','right');text('F: FULL',W-12,589,10,'#b1bcb0','right');}
