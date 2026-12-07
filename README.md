@@ -8,11 +8,13 @@ Run `npm start` and open port 3000. `npm run check` checks the game script.
 
 Enter or tap Start Game on the title screen to open the four illustrated shots that take Dave from his desk to the car park. Click or press Enter to continue. Move with arrows or WASD, punch with J, kick with K, dodge with Space, and pause with P. On mobile, the first touch requests fullscreen and locks landscape. Browsers without orientation locking rotate the game canvas to landscape. Translucent illustrated controls stay inside the canvas, with multi-touch movement and attacks. Press M for sound and F for fullscreen. The pause menu includes restart and replay intro.
 
-Play as Dave in Wolverhampton. Fight through ten Black Wolves before reaching the man cutting the lock on a 2021 BMW R 1250 GS Triple Black. Dodge his grinder swing on the warning, then land punches or kicks in the counter window. Once the grinder goes down, an animated white van and two moped riders flee the car park. Dave connects the wolf on the van to the tattoo, then goes home to his old RAF armoury before taking his Citroën C4 Picasso to the gang’s canalside works.
+Play as Dave in Wolverhampton. Fight through ten Black Wolves and the grinder boss. One of the fleeing riders doubles back, so Dave follows him along the towpath. Dodge back under the railway bridge, counter his rush, and walk over the fallen rider’s key to pick it up. The tag reads **Bay 3**.
 
-Tap punches in succession for a jab, cross and hook, or finish with a kick. A clean hit opens the next link in the combo, and taps near the end of the current move queue the next strike. Kick through a raised guard. Chargers telegraph their rush, and flankers come in from another lane. Hold a direction while dodging to change lanes or retreat. Heavy hits get a longer impact pause and more camera shake.
+The works has three fights: a loading yard shootout, a hand-to-hand workshop fight, and a showdown with the leader, who switches to faster charges at half health. In the yard, line up with an enemy and press **L** to shoot or **R** to reload. Touch controls offer the same actions. The crates block shots from both sides, so step into a clear lane to return fire.
 
-At the works, face an enemy in the same lane and press **L** to shoot. Press **R** to reload or shoot with an empty magazine to start a reload. On mobile, use **Shoot** and **Reload**. Enemy shots have a visible aim line. When the leader cuts off access to Dave’s pistol, finish the fight hand to hand. A retry starts the current mission again. High scores save in the browser.
+Tap punches in succession for a jab, cross and hook, or finish with a kick. Kick through a raised guard. Hold a direction while dodging to change lanes or retreat.
+
+The game saves at the towpath, the bridge, and each works room. **Continue** on the title screen resumes that point. If Dave goes down, **Try again** restores the room from its start, with the checkpoint score. **New game** starts the story again.
 
 ## Art
 
@@ -22,4 +24,4 @@ The scrolling car park is followed by a shootout and a close fight at the canals
 
 Regression checks verify the hero draws at finite screen coordinates from the first controllable frame, mobile multi-touch movement plus attacks, quick taps, release cleanup, pause/resume, and control sizing in both orientations.
 
-Validation: automated browser playthrough through both missions to the win screen; verified pause/resume, health, buffered combos, guard breaks, lane dodges, the grinder counter window, the ten-enemy gate and the scripted wreck, generated asset loading, canvas-only desktop and mobile rendering, and no page JavaScript errors or horizontal mobile overflow.
+Validation: automated browser playthrough through the car park, towpath and works to the win screen; verified pause/resume, health, buffered combos, guard breaks, lane dodges, the grinder counter window, the ten-enemy gate and the scripted wreck, generated asset loading, canvas-only desktop and mobile rendering, and no page JavaScript errors or horizontal mobile overflow.

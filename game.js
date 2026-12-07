@@ -72,13 +72,34 @@ const carparkWaves = [
  {gate: 1660, positions: [[1510,447,'guard'],[1590,494,'bruiser'],[1680,535,'charger'],[1740,480,'flanker']]},
  {gate: 2380, positions: [[grinderX,439]]},
 ];
+const towpathWaves = [
+ {gate: 940, positions: [[540,464,'flanker'],[720,521,'bruiser']]},
+ {gate: 970, positions: [[835,490,'charger']], depth:[470,506]},
+];
 const worksWaves = [
- {gate: 745, positions: [[560,445],[690,540],[760,490]], ranged: [0,1,2], armed: true},
- {gate: 930, positions: [[700,450],[835,520,'charger'],[870,479]], ranged: [0,2], armed: true},
+ {gate: 960, positions: [[595,455],[748,510],[930,540]], ranged: [0,1,2], armed: true},
+ {gate: 975, positions: [[560,464,'guard'],[755,513,'flanker'],[895,475,'charger']], depth:[450,531]},
  {gate: 1000, positions: [[940,480]]},
 ];
+const coverLayout=[
+ {left:322,right:478,y:478,frame:0},
+ {left:545,right:704,y:531,frame:1},
+];
+const chapterArt=new Image();
+chapterArt.src='assets/bay3-rooms.jpg';
+const chapterProps=new Image();
+chapterProps.src='assets/bay3-props.png';
 const fallDuration = .55;
-let mission=1, checkpointScore=0, defeated=0, bikeWrecked=false;
+const saveKey='lockAndLoad.checkpoint.v1';
+const checkpoints={
+ towpath:{chapter:3,wave:1,label:'The towpath'},
+ bridge:{chapter:3,wave:2,label:'Under the bridge'},
+ yard:{chapter:2,wave:1,label:'Bay 3 loading yard'},
+ workshop:{chapter:2,wave:2,label:'Bay 3 workshop'},
+ leader:{chapter:2,wave:3,label:'The Black Wolves leader'},
+};
+let mission=1,defeated=0,bikeWrecked=false,towpathKey=null,checkpointNotice=0;
+let checkpoint=readCheckpoint();
 const magazineSize=6;
 let ammo=magazineSize, reloadTime=0, shotTime=0, tracers=[], projectiles=[];
 const dodgeLabel=()=>mobileControls?'DODGE':'SPACE';
@@ -261,7 +282,7 @@ function drawHero(x, y) {
  const move=strikes[hero.action];
  if(hero.action==='idle'&&mode==='play') ctx.translate(0,Math.sin(time*7)*1.4);
  if(move?.newPose!==undefined&&strikePhase(move,hero.timer)===1&&comboPoses.naturalWidth) {
-  ctx.drawImage(comboPoses,move.newPose*180,(mission-1)*176,180,176,-78,-168,180,176);
+  ctx.drawImage(comboPoses,move.newPose*180,(mission===2?176:0),180,176,-78,-168,180,176);
  } else {
   drawHeroPose(currentHeroPose(),mission===2&&raidPoses.naturalWidth?raidPoses:heroPoses);
  }
@@ -270,11 +291,34 @@ function drawHero(x, y) {
 function deskScene(){street(true);drawEnemy({face:-1,action:'punch',grinder:true,step:0},831,437);ctx.fillStyle='#0e192580';ctx.fillRect(0,0,W,H);rect(0,0,549,600,'#182c35');rect(33,47,482,262,'#131f2c');rect(41,55,466,245,'#3f5b63');ctx.save();ctx.beginPath();ctx.rect(46,60,456,235);ctx.clip();ctx.translate(-300,-120);street(true);ctx.restore();rect(267,52,10,250,'#172a35');rect(39,184,470,8,'#172a35');rect(31,300,486,12,'#697b78');rect(36,313,475,5,'#0a1d28');glow(160,380,160,'#a5def016');rect(95,322,156,97,'#101e2b');rect(102,329,142,79,'#557c84');for(let i=0;i<8;i++)rect(110,341+i*7,45+(i%3)*21,2,'#b8d5c777');rect(165,419,12,23,'#344f58');rect(144,439,54,5,'#71877e');rect(23,447,496,16,'#a08468');rect(31,463,478,8,'#514e45');rect(44,470,13,130,'#142733');rect(482,470,13,130,'#142733');rect(307,432,28,20,'#d8d4b6');rect(330,435,9,12,'#d8d4b6');rect(319,413,2,12,'#b8d4c542');rect(365,370,58,114,'#11222c');rect(372,377,44,102,'#263a42');
  ctx.save();ctx.beginPath();ctx.rect(280,305,175,142);ctx.clip();if(heroPoses.naturalWidth){ctx.translate(386,520);ctx.scale(-1,1);drawHeroPose(0)}else person(387,520,-1,'#6d96ad');ctx.restore();
  rect(325,432,50,6,'#202f36');rect(348,420,35,10,'#a97659');rect(377,412,18,17,'#7d9eae');rect(23,447,496,16,'#a08468');rect(31,463,478,8,'#514e45');rect(388,490,7,45,'#62777b');text('17:42',58,94,19,'#d4e1bf');text('JUST ONE MORE EMAIL.',56,119,10,'#d4e1bfa0');}
-function missionWaves() { return mission===1 ? carparkWaves : worksWaves; }
+function missionWaves() {return mission===1?carparkWaves:mission===2?worksWaves:towpathWaves}
+function activeCover() {return isArmed()?coverLayout:[]}
+function arenaDepth() {return missionWaves()[wave-1]?.depth||[432,558]}
+function readCheckpoint() {
+ try {
+  const saved=JSON.parse(localStorage.getItem(saveKey));
+  if(saved&&Object.hasOwn(checkpoints,saved.id)&&Number.isSafeInteger(saved.score)&&saved.score>=0) return saved;
+ } catch {}
+ return null;
+}
+function saveCheckpoint(id) {
+ checkpoint={id,score};
+ checkpointNotice=time+2.1;
+ try {localStorage.setItem(saveKey,JSON.stringify(checkpoint))} catch {}
+}
+function clearCheckpoint() {
+ checkpoint=null;
+ try {localStorage.removeItem(saveKey)} catch {}
+}
 function objective() {
  if (mission===2) {
-  if (!isArmed()) return 'FIGHT THE BLACK WOLVES LEADER';
-  return mobileControls?'SHOOT  ·  RELOAD  ·  DODGE INCOMING FIRE':'L SHOOT  ·  R RELOAD  ·  SPACE DODGE';
+  if(wave===2) return 'CLEAR THE WORKSHOP  ·  HAND-TO-HAND';
+  if(wave===3) return 'DEFEAT THE BLACK WOLVES LEADER';
+  return mobileControls?'SHOOT FROM OPEN LANES  ·  USE COVER':'L SHOOT  ·  R RELOAD  ·  USE COVER';
+ }
+ if(mission===3) {
+  if(towpathKey) return 'PICK UP THE BAY 3 KEY';
+  return wave===1?'FOLLOW THE TOWPATH':'DODGE BACK  ·  PUNISH THE RIDER’S CHARGE';
  }
  if (wave<carparkWaves.length) return 'FIGHT YOUR WAY TO THE MOTORBIKE';
  const boss=enemies.find(enemy=>enemy.grinderBoss&&enemy.hp>0);
@@ -292,13 +336,20 @@ function hud() {
  text(String(score).padStart(6,'0'),W/2,46,23,'#eef0d3','center');
  text('HIGH SCORE  '+String(Math.max(score,Number(localStorage.getItem('lockBest')||0))).padStart(6,'0'),W/2,65,9,'#9bad9e','center');
  rect(840,22,236,66,'#0a1b26dc');
- text(mission===1?'01  WOLVERHAMPTON CAR PARK':'02  CANALSIDE WORKS',856,45,12,'#e8edde');
+ const location=mission===1?'01  WOLVERHAMPTON CAR PARK':
+  mission===3?(wave===1?'02  CANAL TOWPATH':'02  UNDER THE BRIDGE'):
+  ['03  BAY 3 LOADING YARD','03  BAY 3 WORKSHOP','03  BLACK WOLVES HQ'][wave-1];
+ text(location,856,45,12,'#e8edde');
  const progress=mission===1
   ? (wave<carparkWaves.length ? 'CREW DOWN  '+defeated+' / '+carparkCrewSize : bikeWrecked ? 'MOTORBIKE WRECKED' : 'LOCK UNDER ATTACK')
   : (isArmed() ? (reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazineSize) : 'HAND-TO-HAND');
  text(progress,856,68,11,bikeWrecked&&mission===1?C.orange:C.lime);
  if (combo>1&&comboTimer>0) text(combo+' HITS',1048,143,28,C.lime,'right');
  if (mode==='play') {
+  if(checkpointNotice>time) {
+   rect(W/2-96,26,192,27,'#10242aee');
+   text('CHECKPOINT SAVED',W/2,44,12,C.lime,'center');
+  }
   const label=objective();
   const width=label.length*8+20;
   rect((W-width)/2,86,width,25,'#0a1b26b8');
@@ -318,7 +369,7 @@ const intro = {
   ['DAVE','They’re between me and the bike. I’m going down.'],
  ],
  button:'GET OUTSIDE',
- end:()=>startGame(1),
+ end:()=>{clearCheckpoint();startGame(1)},
 };
 const wreck = {
  lines:[['17:46 · THE CAR PARK','The grinder catches. The front wheel folds and Dave’s Triple Black hits the concrete.']],
@@ -336,31 +387,47 @@ const wreck = {
 const getaway = {
  lines:[['17:51 · THE CAR PARK EXIT','Two mopeds follow the white van out. Dave catches a black wolf painted on the van.']],
  button:'SKIP',
- end:()=>startCutscene(aftermath),
+ end:()=>startCutscene(tattooClue),
+};
+const tattooClue={
+ lines:[
+  ['17:52 · THE CAR PARK','Dave sees the wolf from the van again, tattooed on the grinder’s wrist. Black Wolves.'],
+  ['DAVE','One of the mopeds has doubled back. He’s heading down to the canal.'],
+ ],
+ art:[1,1],button:'FOLLOW THE RIDER',end:()=>enterCheckpoint('towpath'),
+};
+const underBridge={
+ lines:[['18:01 · THE TOWPATH','The rider dumps the moped under the railway bridge. The path tightens between the wall and the canal.']],
+ room:1,button:'FACE THE RIDER',end:()=>enterCheckpoint('bridge'),
 };
 const aftermath = {
  lines:[
-  ['17:51 · THE CAR PARK','The BMW R 1250 GS is finished. Dave sees the same wolf under the grinder’s sleeve. It’s a tattoo.'],
-  ['DAVE','Black Wolves. If they’re following the van, they’ll head back to the old works by the canal.'],
+  ['18:03 · THE RAILWAY BRIDGE','A brass key lies beside the rider. Its tag reads BAY 3.'],
+  ['DAVE','Bay 3. The old works by the canal. Now I know where the van’s going.'],
   ['20:08 · DAVE’S ARMOURY','The bookcase swings open. An RAF roundel is still pinned above his old training photo.'],
   ['DAVE','The RAF taught me to keep my head when things go loud. I’ll need that tonight.'],
   ['20:11 · GETTING READY','Dave pulls on his orange hoodie and his red and white woolly hat. Red pompom and all.'],
   ['20:13 · OUTSIDE DAVE’S TERRACE','The equipment cases go into the back of his Citroën C4 Picasso. The boot shuts.'],
-  ['20:42 · WOLVERHAMPTON CANALSIDE','Dave pulls up at the works. Light spills under the shutters. The Black Wolves are still inside.'],
+  ['20:42 · BAY 3','Dave pulls up at the works. The key turns. The Wolves open fire from across the loading yard.'],
  ],
- art:[1,1,4,4,5,6,7],
- button:'ENTER THE WORKS',
- end:()=>startGame(2),
+ art:[null,null,4,4,5,6,7],
+ button:'ENTER THE LOADING YARD',
+ end:()=>enterCheckpoint('yard'),
+};
+const workshopDoor={
+ lines:[
+  ['20:47 · BAY 3','Dave clears the loading yard. The leader drops the shutter and Dave’s pistol skids underneath it.'],
+  ['DAVE','They’ve left the workshop door open. I’m going through.'],
+ ],
+ room:2,button:'ENTER THE WORKSHOP',end:()=>enterCheckpoint('workshop'),
 };
 const showdown = {
  lines:[
-  ['20:49 · INSIDE THE WORKS','As Dave clears the loading bay, the leader slams the shutter. Dave’s pistol skids underneath it.'],
+  ['20:49 · INSIDE THE WORKS','Beyond the workshop, the Black Wolves leader is waiting.'],
   ['BLACK WOLVES LEADER','All that over a motorbike?'],
-  ['DAVE','Come and find out.'],
+  ['DAVE','You could’ve walked away.'],
  ],
- art:[3,3,3],
- button:'FIGHT THE LEADER',
- end:()=>{spawnWave();hero.inv=.8;mode='play';},
+ room:3,button:'FIGHT THE LEADER',end:()=>enterCheckpoint('leader'),
 };
 let sceneStartedAt=0;
 function startCutscene(scene) {
@@ -381,7 +448,7 @@ function beginIntro() {
  startCutscene(intro);
 }
 function next() {
- if (mode==='title') beginIntro();
+ if (mode==='title') {if(checkpoint) resumeCheckpoint();else beginIntro()}
  else if (mode==='cutscene') {
   if (sceneStep===cutscene.lines.length-1) cutscene.end();
   else {
@@ -397,27 +464,28 @@ function spawnWave() {
  const plan=missionWaves()[wave++];
  const grinder=mission===1&&wave===carparkWaves.length;
  const boss=mission===2&&wave===worksWaves.length;
+ const rider=mission===3&&wave===2;
  plan.positions.forEach(([x,y,role],i)=>{
   const style=boss?'leader':role||'bruiser';
   const ranged=plan.ranged?.includes(i);
-  const hp=grinder?114:ranged?68:enemyStyles[style].hp;
-  enemies.push({x,y,hp,maxHp:hp,grinder,boss,ranged,style,
+  const hp=grinder?114:rider?115:ranged?68:enemyStyles[style].hp;
+  enemies.push({x,y,hp,maxHp:hp,grinder,boss,rider,ranged,style,
    flankSide:i%2?1:-1,guardBroken:0,attackPhase:'approach',swingCount:0,
    aim:0,face:-1,action:'idle',timer:0,cool:.65+i*.21,step:0,hit:0,dead:0,ride:plan.mopeds&&i<2?.65:0});
  });
 }
-function startGame(chapter, retry=false) {
+function startGame(chapter,firstWave=1,startingScore=0) {
  clearInputs();
  mission=chapter;
- if (chapter===1) checkpointScore=0;
- else if (!retry) checkpointScore=score;
- Object.assign(hero,{x:chapter===1?230:155,y:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,chain:0,chainTime:0,buffer:null,connected:false});
+ Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,chain:0,chainTime:0,buffer:null,connected:false});
  hero.struck.clear();
  camera=0;
- score=checkpointScore;
+ score=startingScore;
  combo=0;
  comboTimer=0;
- wave=0;
+ wave=firstWave-1;
+ towpathKey=null;
+ checkpointNotice=0;
  defeated=0;
  bikeWrecked=false;
  shake=0;
@@ -436,7 +504,20 @@ function startGame(chapter, retry=false) {
  spawnWave();
  canvas.focus();
 }
-function retryMission() { startGame(mission,true); }
+function enterCheckpoint(id) {
+ const {chapter,wave:firstWave}=checkpoints[id];
+ startGame(chapter,firstWave,score);
+ saveCheckpoint(id);
+}
+function resumeCheckpoint() {
+ if(!checkpoint) {startGame(1);return}
+ const {chapter,wave:firstWave}=checkpoints[checkpoint.id];
+ startGame(chapter,firstWave,checkpoint.score);
+}
+function retryMission() {
+ if(checkpoint&&checkpoints[checkpoint.id].chapter===mission) resumeCheckpoint();
+ else startGame(mission);
+}
 function hitParticles(x,y,color,n=10){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*350,vy:-Math.random()*230,life:.2+Math.random()*.25,color})}
 function attack(input) {
  if (mode!=='play'||hero.action==='hurt') return;
@@ -478,22 +559,24 @@ function resolveAttack(strike) {
   hero.struck.add(enemy);
   const guarding=enemy.style==='guard'&&enemy.action==='guard'&&enemy.face===-hero.face&&enemy.guardBroken<=0;
   const grinderGuard=enemy.grinderBoss&&enemy.phase!=='exposed';
-  if(grinderGuard||guarding&&!strike.heavy) {
+  const riderGuard=enemy.rider&&enemy.attackPhase==='windup'&&enemy.face===-hero.face;
+  if(grinderGuard||riderGuard||guarding&&!strike.heavy) {
    impactAt(impactX,impactY,2,'#b5d3eb');
    floaters.push({x:impactX,y:impactY-25,text:'BLOCK',life:.5,color:'#b5d3eb'});
    tone(310,.09,'triangle',.04);
    continue;
   }
   if(guarding) enemy.guardBroken=1.2;
-  damageEnemy(enemy,strike.damage,strike.knockback,impactX,impactY);
+  const riderCounter=enemy.rider&&enemy.attackPhase==='recover';
+  damageEnemy(enemy,strike.damage+(riderCounter?12:0),strike.knockback,impactX,impactY);
   hero.connected=true;
   hero.chainTime=.62;
   combo++;
   comboTimer=2.2;
   score+=strike.points;
   impactAt(impactX,impactY,strike.impact,guarding?'#d2eafb':'#ffd49a');
-  if(enemy.grinderBoss||guarding||strike.heavy) {
-   const label=enemy.grinderBoss?'COUNTER!':guarding?'GUARD BREAK':hero.action==='finisher'?'FINISHER':'THWACK!';
+  if(enemy.grinderBoss||riderCounter||guarding||strike.heavy) {
+   const label=enemy.grinderBoss||riderCounter?'COUNTER!':guarding?'GUARD BREAK':hero.action==='finisher'?'FINISHER':'THWACK!';
    floaters.push({x:impactX,y:impactY-28,text:label,life:.58,color:enemy.grinderBoss?C.lime:'#f7e5b9'});
   }
   tone(strike.heavy?63:103,strike.heavy?.16:.10,strike.heavy?'sawtooth':'square',.06);
@@ -552,11 +635,26 @@ function reload() {
  reloadTime=.85;
  tone(230,.08,'triangle',.035);
 }
+function coverBetween(start,end,lane) {
+ const forward=end>start;
+ let nearest;
+ for(const cover of activeCover()) {
+  if(Math.abs(lane-cover.y)>21) continue;
+  const edge=forward?cover.left:cover.right;
+  if(forward?(end<cover.left||start>=cover.right):(end>cover.right||start<=cover.left)) continue;
+  const stop=forward?Math.max(start,edge):Math.min(start,edge);
+  if(nearest===undefined||Math.abs(stop-start)<Math.abs(nearest-start)) nearest=stop;
+ }
+ return nearest;
+}
+function blockedPosition(x,y) {
+ return activeCover().some(c=>x>c.left-12&&x<c.right+12&&Math.abs(y-c.y)<18);
+}
 function gunTarget() {
  let target, closest=640;
  for (const enemy of enemies) {
   const distance=(enemy.x-hero.x)*hero.face;
-  if(enemy.hp>0&&distance>12&&distance<closest&&Math.abs(enemy.y-hero.y)<=25) {
+  if(enemy.hp>0&&distance>12&&distance<closest&&Math.abs(enemy.y-hero.y)<=25&&coverBetween(hero.x,enemy.x,hero.y)===undefined) {
    target=enemy;
    closest=distance;
   }
@@ -571,15 +669,16 @@ function shoot() {
  hero.cool=.29;
  if(hero.action!=='dodge') {hero.action='shoot';hero.timer=.20}
  const target=gunTarget();
- const startX=hero.x+hero.face*71;
- const endX=target?target.x-hero.face*14:hero.x+hero.face*620;
+ const stop=coverBetween(hero.x,hero.x+hero.face*620,hero.y);
+ const endX=target?target.x-hero.face*14:stop??hero.x+hero.face*620;
+ const startX=hero.x+hero.face*Math.min(67,Math.abs(endX-hero.x)*.75);
  tracers.push({startX,endX,y:hero.y-110,endY:target?target.y-110:hero.y-110,life:.085});
  tone(135,.09,'square',.07);
  shake=3;
  if(target) {
   damageEnemy(target,34,14,endX,target.y-110);
   score+=100;
- }
+ } else if(stop!==undefined) hitParticles(stop,hero.y-110,'#c5ac83',7);
 }
 function hurtDave(damage) {
  if(hero.inv>0) return;
@@ -633,7 +732,7 @@ function updateShooter(enemy,dt) {
  if(enemy.aim>0) {
   enemy.aim-=dt;
   if(enemy.aim<=0) {
-   projectiles.push({x:enemy.x+enemy.face*65,y:enemy.y,vx:enemy.face*430,life:2.4});
+   projectiles.push({x:enemy.x,y:enemy.y,vx:enemy.face*430,life:2.4});
    enemy.cool=1.55;
    tone(88,.09,'square',.034);
   }
@@ -657,16 +756,23 @@ function updateShots(dt) {
  tracers=tracers.filter(tracer=>tracer.life>0);
  for(const round of projectiles) {
   const oldX=round.x;
-  round.x+=round.vx*dt;
+  const next=oldX+round.vx*dt;
+  const stop=coverBetween(oldX,next,round.y);
+  round.x=stop??next;
+  if(stop!==undefined) {
+   round.life=0;
+   hitParticles(stop,round.y-110,'#c5ac83',7);
+  }
   round.life-=dt;
-  if(Math.abs(round.y-hero.y)<=21&&hero.x>=Math.min(oldX,round.x)-17&&hero.x<=Math.max(oldX,round.x)+17) {
+  if(Math.abs(round.y-hero.y)<=21&&hero.x>=Math.min(oldX,round.x)-12&&hero.x<=Math.max(oldX,round.x)+12&&
+   coverBetween(oldX,hero.x,round.y)===undefined) {
    round.life=0;
    hurtDave(13);
   }
  }
  projectiles=projectiles.filter(round=>round.life>0&&round.x>0&&round.x<W);
 }
-function endGame(win){mode=win?'win':'lost';localStorage.setItem('lockBest',String(Math.max(score,Number(localStorage.getItem('lockBest')||0))));if(win)tone(660,.6,'triangle',.04)}
+function endGame(win){mode=win?'win':'lost';localStorage.setItem('lockBest',String(Math.max(score,Number(localStorage.getItem('lockBest')||0))));if(win){clearCheckpoint();tone(660,.6,'triangle',.04)}}
 function togglePause(){if(mode==='play'||mode==='cutscene'){previousMode=mode;mode='pause';clearInputs()}else if(mode==='pause'){mode=previousMode;canvas.focus()}}
 function update(dt) {
  if (mode==='cutscene'&&cutscene===getaway&&time-sceneStartedAt>=escapeDuration) {
@@ -712,7 +818,10 @@ function update(dt) {
  }
  const plan=missionWaves()[wave-1];
  hero.x=Math.max(90,Math.min(plan.gate,hero.x));
- hero.y=Math.max(432,Math.min(558,hero.y));
+ const [minY,maxY]=arenaDepth();
+ hero.y=Math.max(minY,Math.min(maxY,hero.y));
+ if(blockedPosition(hero.x,previousY)) hero.x=previousX;
+ if(blockedPosition(hero.x,hero.y)) hero.y=previousY;
  if(strike&&strikePhase(strike,hero.timer)===1) resolveAttack(strike);
  if(hero.timer<=0) {
   const distance=Math.hypot(hero.x-previousX,hero.y-previousY);
@@ -736,23 +845,29 @@ function update(dt) {
   updateEnemy(enemy,dt);
   if (mode!=='play') return;
  }
- if (enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12)) {
-  if (mission===2&&wave===2) {
-   projectiles=[];
-   tracers=[];
-   hero.action='idle';
-   hero.timer=0;
-   hero.cool=0;
-   hero.hp=Math.min(100,hero.hp+21);
-   startCutscene(showdown);
-  } else if (wave<missionWaves().length) {
+ if(towpathKey) {
+  if(Math.abs(hero.x-towpathKey.x)<35&&Math.abs(hero.y-towpathKey.y)<26) {
+   towpathKey=null;
+   tone(520,.18,'triangle',.06);
+   startCutscene(aftermath);
+  }
+ } else if(enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12)) {
+  if(mission===2) {
+   if(wave===3) endGame(true);
+   else startCutscene(wave===1?workshopDoor:showdown);
+  } else if(mission===3) {
+   if(wave===1) startCutscene(underBridge);
+   else {
+    const rider=enemies.find(enemy=>enemy.rider);
+    towpathKey={x:Math.max(110,Math.min(plan.gate-5,rider.x)), y:Math.max(minY,Math.min(maxY,rider.y))};
+   }
+  } else if(wave<carparkWaves.length) {
    spawnWave();
    hero.hp=Math.min(100,hero.hp+14);
    hero.inv=Math.max(hero.inv,.8);
-  } else if (mission===1) {
-   startCutscene(getaway);
   } else {
-   endGame(true);
+   saveCheckpoint('towpath');
+   startCutscene(getaway);
   }
  }
  for (const p of particles) {p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=600*dt;p.life-=dt}
@@ -781,7 +896,16 @@ function updateEnemy(enemy,dt) {
 }
 function updateFighter(enemy,dt) {
  const style=enemyStyles[enemy.style]||enemyStyles.bruiser;
- const shortLeaderAttack=enemy.boss&&enemy.swingCount%2===1;
+ if(enemy.boss&&!enemy.enraged&&enemy.hp<=enemy.maxHp/2) {
+  enemy.enraged=true;
+  enemy.swingCount=0;
+  enemy.attackPhase='approach';
+  enemy.cool=.28;
+  shake=8;
+  floaters.push({x:enemy.x,y:enemy.y-187,text:'SECOND WIND',life:1.3,color:C.orange});
+  tone(90,.25,'triangle',.07);
+ }
+ const shortLeaderAttack=enemy.boss&&(!enemy.enraged||enemy.swingCount%3===2);
  const reach=shortLeaderAttack?81:style.reach;
  const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
  enemy.guardBroken=Math.max(0,enemy.guardBroken-dt);
@@ -798,7 +922,7 @@ function updateFighter(enemy,dt) {
   } else if(enemy.attackPhase==='strike') {
    enemy.attackPhase='recover';
    enemy.action='idle';
-   enemy.timer=style.recovery;
+   enemy.timer=enemy.rider?.95:enemy.enraged?.37:style.recovery;
   } else {
    enemy.attackPhase='approach';
    enemy.cool=enemy.style==='guard'?.38:.12;
@@ -813,7 +937,7 @@ function updateFighter(enemy,dt) {
  if(enemy.cool<=0&&Math.abs(dx)<=reach-4&&Math.abs(dy)<=style.depth-4&&enoughRoom) {
   enemy.attackPhase='windup';
   enemy.action='windup';
-  enemy.timer=shortLeaderAttack?.27:style.windup;
+  enemy.timer=enemy.rider?.62:shortLeaderAttack?.29:enemy.enraged?.38:style.windup;
   if(enemy.boss||style.dash) tone(210,.12,'triangle',.038);
   return;
  }
@@ -828,7 +952,8 @@ function updateFighter(enemy,dt) {
  enemy.action=canGuard?'guard':walkX||walkY?'walk':'idle';
  if(walkX) enemy.x+=enemy.face*style.speed*dt;
  if(walkY) enemy.y+=Math.sign(lane)*style.laneSpeed*dt;
- enemy.y=Math.max(429,Math.min(558,enemy.y));
+ const [minY,maxY]=arenaDepth();
+ enemy.y=Math.max(minY,Math.min(maxY,enemy.y));
  for(const other of enemies) {
   if(other===enemy||other.hp<=0||Math.abs(enemy.y-other.y)>20) continue;
   const gap=enemy.x-other.x;
@@ -846,15 +971,37 @@ function showStoryPanel(panel) {
  const tile=panel%4,width=image.width/2,height=image.height/2;
  ctx.drawImage(image,tile%2*width,Math.floor(tile/2)*height,width,height,0,0,W,H);
 }
+function drawRoom(panel) {
+ if(!chapterArt.naturalWidth) {showStoryPanel(3);return}
+ const sw=chapterArt.width/2,sh=chapterArt.height/2;
+ ctx.drawImage(chapterArt,panel%2*sw,Math.floor(panel/2)*sh,sw,sh,0,0,W,H);
+}
+function drawChapterProp(frame,x,y,w,h) {
+ if(!chapterProps.naturalWidth) {rect(x,y,w,h,'#a58c64');return}
+ const width=chapterProps.width/3;
+ ctx.drawImage(chapterProps,frame*width,0,width,chapterProps.height,x,y,w,h);
+}
 function drawBattle() {
- if (mission===2 && storyArt.naturalWidth) showStoryPanel(3);
- else street();
+ if(mission===3) drawRoom(wave-1);
+ else if(mission===2) {
+  if(wave===1) showStoryPanel(3);
+  else drawRoom(wave);
+ } else street();
+ if(mission===3&&wave===2) moped(907,453,'#50676e');
+ if(towpathKey) {
+  const y=towpathKey.y-26+Math.sin(time*5)*3;
+  glow(towpathKey.x,y,37,'#ffbf4770');
+  drawChapterProp(2,towpathKey.x-23,y-17,46,32);
+  text('BAY 3',towpathKey.x,y-22,14,C.lime,'center');
+ }
+
  if (mission===1 && wave<carparkWaves.length && grinderX-camera<W+90) drawGrinder(grinderX-camera,439);
- const objects=[{x:hero.x,y:hero.y,player:true},...enemies];
+ const objects=[{x:hero.x,y:hero.y,player:true},...enemies,...activeCover().map(c=>({...c,cover:true,x:c.left}))];
  objects.sort((a,b)=>(a.hp<=0?0:a.y+(a.player?20:0))-(b.hp<=0?0:b.y+(b.player?20:0)));
  for (const entity of objects) {
   const x=entity.x-camera;
   if (x<-150||x>W+150) continue;
+  if(entity.cover) {drawChapterProp(entity.frame,x,entity.y-114,entity.right-entity.left,119);continue}
   if (entity.player) {drawHero(x,entity.y);continue}
   if (entity.hp<=0) {drawFallen(entity,x);continue}
   if (entity.ride>0) {
@@ -867,7 +1014,7 @@ function drawBattle() {
   if(entity.action==='guard') text('GUARD',x,entity.y-172,12,'#c0d8ed','center');
   if(entity.attackPhase==='windup') {
    text('!',x,entity.y-182,19,C.orange,'center');
-   if(entity.style==='charger'||entity.boss) {
+   if(entity.style==='charger'||entity.enraged) {
     line(x,entity.y+4,x+entity.face*145,entity.y+4,'#ff845a88',3);
    }
   }
@@ -876,14 +1023,16 @@ function drawBattle() {
    if(entity.phase==='exposed') text('COUNTER NOW',x,entity.y-181,14,C.lime,'center');
   }
   if(entity.ranged&&entity.aim>0) {
-   line(x+entity.face*64,entity.y-110,x+entity.face*420,entity.y-110,'#ff645488',1);
+   const limit=coverBetween(entity.x,entity.x+entity.face*420,entity.y);
+   line(x+entity.face*42,entity.y-110,(limit??entity.x+entity.face*420)-camera,entity.y-110,'#ff645488',1);
    text('!',x,entity.y-176,19,C.orange,'center');
   }
   if (entity.hp<entity.maxHp||entity.boss||entity.grinderBoss) {
    rect(x-28,entity.y-165,56,5,'#11272c');
    rect(x-28,entity.y-165,56*entity.hp/entity.maxHp,5,C.orange);
   }
-  if (entity.boss) text('BLACK WOLVES LEADER',x,entity.y-174,11,C.orange,'center');
+  if (entity.boss) text(entity.enraged?'LEADER  ·  SECOND WIND':'BLACK WOLVES LEADER',x,entity.y-174,11,C.orange,'center');
+  if (entity.rider) text(entity.attackPhase==='recover'?'COUNTER NOW':'MOPED RIDER',x,entity.y-174,11,C.lime,'center');
  }
  for(const tracer of tracers) line(tracer.startX-camera,tracer.y,tracer.endX-camera,tracer.endY,'#fff3acaa',2);
  for(const round of projectiles) line(round.x-camera,round.y-110,round.x-camera-round.vx*.055,round.y-110,'#ff925c',4);
@@ -973,6 +1122,24 @@ function draw() {
     if(fade>0) rect(0,0,W,H,'rgba(4,12,21,'+fade+')');
    } else if (sceneStep<2) deskScene();
    else {street(true);drawGrinder(830,439);drawHero(660,486)}
+  } else if(cutscene.room!==undefined) {
+   drawRoom(cutscene.room);
+   if(cutscene===underBridge&&escapeVehicles.naturalWidth) {
+    const cell=escapeVehicles.width/3;
+    const elapsed=Math.min(1,(time-sceneStartedAt)*.78);
+    const x=880+(1-elapsed)**2*380;
+    ctx.save();
+    ctx.translate(x,482);
+    ctx.scale(-1,1);
+    ctx.drawImage(escapeVehicles,cell*2,0,cell,escapeVehicles.height,-75,-151,cell,151);
+    ctx.restore();
+   }
+  } else if(cutscene===aftermath&&sceneStep<2) {
+   drawRoom(1);
+   rect(0,0,W,H,'#070e17b8');
+   glow(550,276,160,'#f6b84930');
+   drawChapterProp(2,472,202,156,125);
+   text('BAY 3',550,385,34,'#f5d398','center');
   } else if ((cutscene.art[sceneStep]>=4?raidStory:storyArt).naturalWidth) {
    showStoryPanel(cutscene.art[sceneStep]);
   } else {
@@ -1015,8 +1182,12 @@ function drawInterface(){
   text('LOCK &',62,235,101,'#fbebce');
   text('LOAD',62,315,101,'#fbebce');
   rect(70,365,248,49,'#f0a65d');
-  text('START GAME   ›',91,397,19,'#151b27');
-  text(mobileControls?'TAP TO START':'PRESS ENTER TO START',70,447,12,'#d4dbda');
+  text(checkpoint?'CONTINUE   ›':'START GAME   ›',91,397,19,'#151b27');
+  if(checkpoint) {
+   text(checkpoints[checkpoint.id].label.toUpperCase(),70,440,13,'#d4dbda');
+   rect(70,455,170,36,'#0d1826d9');
+   text(mobileControls?'NEW GAME':'N  NEW GAME',84,478,13,'#f0a65d');
+  } else text(mobileControls?'TAP TO START':'PRESS ENTER TO START',70,447,12,'#d4dbda');
  }else if(mode==='cutscene'){
   const [speaker,dialogue]=cutscene.lines[sceneStep];
   const top=cutscene===getaway?24:460;
@@ -1029,7 +1200,7 @@ function drawInterface(){
  }else if(['pause','win','lost'].includes(mode)){
   rect(0,0,W,H,'#07131ce0');const win=mode==='win',paused=mode==='pause';
   text(paused?'PAUSED':win?'THE BLACK WOLVES ARE DONE':'CLOCKED OUT',W/2,230,48,'#eee9db','center');
-  const message=paused?'':win?score.toLocaleString()+' POINTS':'Dave went down. Try this mission again.';
+  const message=paused?'':win?score.toLocaleString()+' POINTS':checkpoint?'Retry from '+checkpoints[checkpoint.id].label+'.':'Dave went down. Try the car park again.';
   text(message,W/2,278,17,'#b6c1b8','center');menuButton(paused?'RESUME':win?'PLAY AGAIN':'TRY AGAIN',410,320);
   if(paused){text('RESTART',W/2,410,15,'#adb9b2','center');text('REPLAY INTRO',W/2,451,15,'#adb9b2','center')}
  }
@@ -1108,6 +1279,7 @@ canvas.addEventListener('pointerdown',e=>{
  if(mobileControls){const button=systemButtons.find(b=>containsPoint(b,p));if(button){button.action();return}}
  const x=(p.x-viewport.x)/viewport.scale,y=(p.y-viewport.y)/viewport.scale;
  if(!mobileControls&&y>572&&y<H){if(x>W-90)toggleFullscreen();else if(x>W-180)togglePause();else if(x>W-330)toggleSound();return}
+ if(mode==='title'&&checkpoint&&x>=70&&x<=240&&y>=455&&y<=491){beginIntro();return}
  if(mode==='title'||mode==='cutscene'){if(x>=0&&x<=W&&y>=0&&y<=H)next();return}
  if(mode==='pause'){if(y>428&&y<H)beginIntro();else if(y>380&&y<H)retryMission();else if(y>=0&&y<H)togglePause();return}
  if(mode==='win'||mode==='lost'){if(y>=0&&y<H)next();return}
@@ -1115,7 +1287,7 @@ canvas.addEventListener('pointerdown',e=>{
 });
 canvas.addEventListener('pointermove',e=>{if(canvas.hasPointerCapture(e.pointerId)&&mode==='play')holdButton(e,pointerPosition(e))});
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>releasePointer(e.pointerId));
-window.addEventListener('keydown',e=>{if(e.repeat)return;if(e.key.toLowerCase()==='m')toggleSound();if(e.key.toLowerCase()==='f')toggleFullscreen();if(e.key.toLowerCase()==='r'&&mode==='pause')retryMission()});
+window.addEventListener('keydown',e=>{if(e.repeat)return;if(e.key.toLowerCase()==='m')toggleSound();if(e.key.toLowerCase()==='n'&&mode==='title'&&checkpoint)beginIntro();if(e.key.toLowerCase()==='f')toggleFullscreen();if(e.key.toLowerCase()==='r'&&mode==='pause')retryMission()});
 window.addEventListener('resize',()=>{clearInputs();resizeViewport()});window.addEventListener('orientationchange',()=>{clearInputs();resizeViewport()});screen.orientation?.addEventListener?.('change',resizeViewport);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){clearInputs();if(mode==='play')togglePause()}});
 resizeViewport();
