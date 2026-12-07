@@ -1,5 +1,8 @@
 # Project workflow
 
+Repository: `https://github.com/ChadALowe/thatsmybike.git`
+Tracking branch: `main` on `origin`.
+
 The user requests that completed changes to this game be saved to their GitHub repository after every update.
 
 - After each completed user-requested update, run `npm run check` and any browser checks needed for the behavior changed.

@@ -1,5 +1,7 @@
 # Lock & Load
 
+Source repository: [ChadALowe/thatsmybike](https://github.com/ChadALowe/thatsmybike).
+
 A playable browser beat ’em up inspired by the supplied portrait. Built with Canvas, plain JavaScript and CSS; no build step or package dependencies.
 
 Run `npm start` and open port 3000. `npm run check` checks the game script.
