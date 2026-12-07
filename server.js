@@ -1,0 +1,2 @@
+const http=require('http'),fs=require('fs'),path=require('path');
+http.createServer((req,res)=>{let p=path.join(__dirname,decodeURIComponent(req.url.split('?')[0]));if(req.url==='/'||req.url.startsWith('/?'))p=path.join(__dirname,'index.html');fs.readFile(p,(e,d)=>{if(e){res.writeHead(404);res.end('Not found');return}res.setHeader('Content-Type',p.endsWith('.js')?'text/javascript':p.endsWith('.css')?'text/css':p.endsWith('.png')?'image/png':'text/html');res.end(d)})}).listen(3000,'0.0.0.0');

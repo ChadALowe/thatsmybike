@@ -1,0 +1,19 @@
+# Lock & Load
+
+A playable browser beat ’em up inspired by the supplied portrait. Built with Canvas, plain JavaScript and CSS; no build step or package dependencies.
+
+Run `npm start` and open port 3000. `npm run check` checks the game script.
+
+Enter or click opens the four-part desk-to-carpark cutscene. Click or press Enter to continue. Move with arrows or WASD, punch with J, kick with K, dodge with Space, and pause with P. Finger-sized D-pad, Punch, Kick and Dodge controls appear inside the canvas on mobile or touch devices, with multi-touch movement and attacks, quick-tap actions, and portrait/landscape layouts. Press M for sound and F for fullscreen. The pause menu includes restart and replay intro.
+
+The entire game, menus, dialogue and controls render on a single canvas with no surrounding page panels. Stop the grinder before the motorbike’s disc lock breaks. Defeat three waves: the initial thieves, moped crew, then van crew and their tougher leader. Between waves you recover some health. High scores save in the browser.
+
+## Art
+
+Imagegen created the photo-inspired 12-frame hero sheet, 12-frame enemy/boss sheet, and rainy London carpark background featuring an orange motorbike. The transparent sheets drive character animation; procedural Canvas layers add rain, grinder sparks, impact particles and the office cutscene. Generated source files are preserved in `/workspace/generated_images`.
+
+This is a single-stage prototype. The environment art repeats in reverse across the scrolling stage. Characters and narrative are fictionalized.
+
+Regression checks verify the hero draws at finite screen coordinates from the first controllable frame, mobile multi-touch movement plus attacks, quick taps, release cleanup, pause/resume, and control sizing in both orientations.
+
+Validation: automated browser playthrough from intro through all three waves to the win screen; verified pause/resume, health and lock timer, generated asset loading, canvas-only desktop and mobile rendering, and no page JavaScript errors or horizontal mobile overflow.
