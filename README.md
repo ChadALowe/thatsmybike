@@ -6,13 +6,13 @@ A playable browser beat ’em up inspired by the supplied portrait. Built with C
 
 Run `npm start` and open port 3000. `npm run check` checks the game script.
 
-Enter or click opens the four-part desk-to-carpark cutscene. Click or press Enter to continue. Move with arrows or WASD, punch with J, kick with K, dodge with Space, and pause with P. Finger-sized D-pad, Punch, Kick and Dodge controls appear inside the canvas on mobile or touch devices, with multi-touch movement and attacks, quick-tap actions, and portrait/landscape layouts. Press M for sound and F for fullscreen. The pause menu includes restart and replay intro.
+Enter or click opens the four-part desk-to-carpark cutscene. Click or press Enter to continue. Move with arrows or WASD, punch with J, kick with K, dodge with Space, and pause with P. On mobile, the first touch requests fullscreen and locks landscape. Browsers without orientation locking rotate the game canvas to landscape. Finger-sized D-pad, Punch, Kick and Dodge controls stay visible inside the canvas, with multi-touch movement and attacks. Press M for sound and F for fullscreen. The pause menu includes restart and replay intro.
 
 The entire game, menus, dialogue and controls render on a single canvas with no surrounding page panels. Stop the grinder before the motorbike’s disc lock breaks. Defeat three waves: the initial thieves, moped crew, then van crew and their tougher leader. Between waves you recover some health. High scores save in the browser.
 
 ## Art
 
-Imagegen created the photo-inspired 12-frame hero sheet, 12-frame enemy/boss sheet, and rainy London carpark background featuring an orange motorbike. The transparent sheets drive character animation; procedural Canvas layers add rain, grinder sparks, impact particles and the office cutscene. Generated source files are preserved in `/workspace/generated_images`.
+Imagegen created the photo-inspired 12-frame hero sheet, 12-frame enemy/boss sheet, and rainy London carpark background featuring an orange motorbike. The transparent hero and enemy sheets drive character animation; a separate eight-frame hero walk cycle has clear alternating bent knees. The angle grinder and its sparks are a generated transparent prop asset. Procedural Canvas layers add rain, impact particles and the office cutscene. Generated source files are preserved in `/workspace/generated_images`.
 
 This is a single-stage prototype. The environment art repeats in reverse across the scrolling stage. Characters and narrative are fictionalized.
 
