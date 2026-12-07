@@ -12,7 +12,7 @@ The entire game, menus, dialogue and controls render on a single canvas with no 
 
 ## Art
 
-Imagegen created the photo-inspired 12-frame hero sheet, 12-frame enemy/boss sheet, and rainy London carpark background featuring an orange motorbike. The transparent hero and enemy sheets drive character animation; a separate eight-frame hero walk cycle has clear alternating bent knees. The angle grinder and its sparks are a generated transparent prop asset. Procedural Canvas layers add rain, impact particles and the office cutscene. Generated source files are preserved in `/workspace/generated_images`.
+Imagegen created the photo-inspired 12-frame hero sheet, 12-frame enemy/boss sheet, and rainy London carpark background featuring an orange motorbike. The transparent hero and enemy sheets drive character animation; the game uses a packed hero atlas built from the original hero sheet and the eight-frame walk sheet, with every pose aligned to the same foot anchor. The angle grinder and its sparks are a generated transparent prop asset. Procedural Canvas layers add rain, impact particles and the office cutscene. Generated source files are preserved in `/workspace/generated_images`.
 
 This is a single-stage prototype. The environment art repeats in reverse across the scrolling stage. Characters and narrative are fictionalized.
 
