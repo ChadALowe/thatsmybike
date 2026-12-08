@@ -90,7 +90,7 @@ const gunRuns={
   sections:[
    {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,prop:1}],
     threats:[[690,478,'pistol'],[835,478,'flanker']],alert:[[827,536,'pistol']]},
-   {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,prop:3},{left:1415,right:1545,y:464,prop:0}],
+   {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,prop:3},{left:1415,right:1545,y:464,prop:2}],
     threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'flanker'],[1760,458,'guard']]},
    {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,prop:1},{left:2325,right:2455,y:526,prop:2}],
     threats:[[2275,468,'pistol'],[2410,526,'flanker'],[2545,533,'automatic'],[2660,455,'charger'],[2700,505,'guard']]},
@@ -1947,13 +1947,30 @@ function drawTowpathBollards() {
   ellipse(x,y-43,4.5,3,'#767a73');
  }
 }
+// Tight sprite bounds exclude the transparent space above each prop.
+const coverSprites=[
+ {sx:6,sy:28,w:188,h:112},
+ {sx:206,sy:60,w:188,h:80,stack:true},
+ {sx:7,sy:153,w:186,h:131},
+ {sx:206,sy:201,w:188,h:83,stack:true}
+];
 function drawWarehouseCover(cover,x) {
  if(!warehouseCoverArt.naturalWidth) return;
  const prop=cover.prop??(cover.frame===0?1:3);
- const frameWidth=warehouseCoverArt.width/2,frameHeight=warehouseCoverArt.height/2;
- const sourceX=(prop%2)*frameWidth,sourceY=Math.floor(prop/2)*frameHeight;
- ctx.drawImage(warehouseCoverArt,sourceX,sourceY,frameWidth,frameHeight,
-  x,cover.y-114,cover.right-cover.left,119);
+ const sprite=coverSprites[prop];
+ const width=cover.right-cover.left;
+ const height=width*sprite.h/sprite.w;
+ const floor=cover.y+5;
+ ctx.drawImage(warehouseCoverArt,sprite.sx,sprite.sy,sprite.w,sprite.h,
+  x,floor-height,width,height);
+ if(sprite.stack) {
+  // Seat the second load on the top surface, inset from the bottom corners.
+  const inset=3;
+  const upperWidth=width-2*inset;
+  const upperHeight=upperWidth*sprite.h/sprite.w;
+  ctx.drawImage(warehouseCoverArt,sprite.sx,sprite.sy,sprite.w,sprite.h,
+   x+inset,floor-height*.87-upperHeight,upperWidth,upperHeight);
+ }
 }
 function drawGunRun() {
  const run=gunRun(),leg=gunLeg();
