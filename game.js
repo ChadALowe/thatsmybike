@@ -83,10 +83,38 @@ const towpathWaves = [
  {gate: 940, positions: [[540,464,'flanker'],[720,521,'bruiser']]},
  {gate: 970, positions: [[835,490,'charger']], depth:[470,506]},
 ];
-const yardCover=[
- {left:322,right:478,y:478,frame:0},
- {left:545,right:704,y:531,frame:1},
-];
+const gunRuns={
+ yard:{
+  art:'assets/loading-yard-panorama.jpg',width:3060,door:{left:2601,right:3014,top:13,bottom:408},
+  sections:[
+   {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,frame:0}],
+    threats:[[690,478,'pistol']],alert:[[827,536,'pistol']]},
+   {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,frame:1},{left:1415,right:1545,y:464,frame:0}],
+    threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'flanker']]},
+   {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,frame:0},{left:2325,right:2455,y:526,frame:1}],
+    threats:[[2275,468,'pistol'],[2545,533,'automatic'],[2660,455,'charger']]},
+  ],
+ },
+ armory:{
+  art:'assets/locked-stores-panorama.jpg',width:3060,door:{left:2572,right:3022,top:0,bottom:409,split:true},
+  sections:[
+   {label:'SECURITY CAGE',start:155,gate:900,cover:[{left:425,right:559,y:532,frame:1}],
+    threats:[[680,508,'pistol'],[795,449,'charger']],alert:[[710,445,'automatic']],shutter:{left:361,right:446,y:492,shutter:true}},
+   {label:'PARTS AISLES',start:921,gate:1820,cover:[{left:1110,right:1258,y:458,frame:1},{left:1390,right:1565,y:512,frame:0}],
+    threats:[[1295,503,'automatic'],[1585,465,'pistol'],[1725,530,'flanker']]},
+   {label:'PUMP HALL GATE',start:1841,gate:2760,cover:[{left:2040,right:2190,y:529,frame:1},{left:2330,right:2498,y:464,frame:0}],
+    threats:[[2245,466,'guard'],[2470,528,'automatic'],[2650,461,'automatic']]},
+  ],
+ },
+};
+for(const run of Object.values(gunRuns)) {
+ const art=new Image();
+ art.src=run.art;
+ run.image=art;
+ const quiet=run.sections.flatMap(section=>section.cover);
+ const shutters=run.sections.flatMap(section=>section.shutter?[section.shutter]:[]);
+ run.cover={quiet,alert:[...quiet,...shutters]};
+}
 const stockCover=[
  {left:260,right:390,y:481,frame:1},
  {left:470,right:602,y:526,frame:0},
@@ -99,7 +127,7 @@ const dispatchCover=[
 ];
 const worksWaves = [
  {id:'scope', label:'WAREHOUSE ROOFLINE', gate:1000, positions:[]},
- {id:'yard', label:'BAY 3 LOADING YARD', gate:960, positions:[[595,455],[748,510],[930,540]], ranged:[0,1,2], armed:true, cover:yardCover},
+ {id:'yard', label:'BAY 3 LOADING YARD', gate:2770, positions:[], armed:true},
  {id:'workshop', label:'BAY 3 WORKSHOP', gate:975, positions:[[560,464,'guard'],[755,513,'flanker'],[895,475,'charger']], depth:[450,531]},
  {id:'stock', label:'RECEIVING AISLES', panel:4, gate:1000, stealth:true, cover:stockCover,
   positions:[[458,464],[641,522],[860,486]],
@@ -107,8 +135,7 @@ const worksWaves = [
  {id:'dispatch', label:'DISPATCH OFFICE', panel:5, gate:1000, stealth:true, cover:dispatchCover, card:3,
   positions:[[425,460],[608,516],[795,477],[935,515]],
   routes:[[367,515],[481,645],[723,845],[898,976]]},
- {id:'armory', label:'LOCKED STORES', panel:6, gate:1000, armed:true, automatic:true, cover:yardCover,
-  positions:[[545,451],[582,540],[753,504,'charger'],[814,454],[963,533]], ranged:[0,1,3,4]},
+ {id:'armory', label:'LOCKED STORES', panel:6, gate:2760, armed:true, automatic:true, positions:[]},
  {id:'leader', label:'THE PUMP HALL', panel:7, gate:1015, positions:[[930,480]], cover:[{left:454,right:592,y:512,frame:1}]},
 ];
 const warehouseArt=new Image();
@@ -138,15 +165,19 @@ const checkpoints={
  dawn:{chapter:2,wave:worksWaves.length,label:'The morning after'},
 };
 let mission=1,defeated=0,bikeWrecked=false,towpathKey=null,checkpointNotice=0;
+let gunSection=0,roofAlert=false,gunExitTime=0;
 let checkpoint=readCheckpoint();
 const magazineSize=6;
-let ammo=magazineSize,reloadTime=0,shotTime=0,tracers=[],projectiles=[];
+let ammo=magazineSize,reloadTime=0,shotTime=0,fireCooldown=0,fireBuffer=0,coverFeedback=0,tracers=[],projectiles=[];
 let alerted=false,raidAlarm=false,crouched=false,passcard=null,hasCard=false,hasAutomatic=false;
 let scope=null,scopePointer=null;
 const dodgeLabel=()=>mobileControls?'DODGE':'SPACE';
 const counterLabel=()=>mobileControls?'PUNCH / KICK':'J / K';
 const worksRoom=()=>mission===2?worksWaves[wave-1]:null;
 const isArmed=()=>Boolean(worksRoom()?.armed);
+const gunRun=()=>gunRuns[worksRoom()?.id];
+const gunLeg=()=>gunRun()?.sections[gunSection];
+const weaponReady=()=>isArmed()&&(!worksRoom().automatic||hasAutomatic);
 const isStealth=()=>Boolean(worksRoom()?.stealth);
 const isScoped=()=>worksRoom()?.id==='scope';
 const magazine=()=>hasAutomatic?16:magazineSize;
@@ -240,6 +271,10 @@ function drawEnemy(enemy,x,y) {
   return;
  }
  if (enemy.ranged && (enemy.aim>0||enemy.burst>0) && enemy.action!=='hurt' && gunPoses.naturalWidth) {
+  drawGunPose(1,x,y,enemy.face);
+  return;
+ }
+ if(enemy.boss&&enemy.bossStage===1&&['tell','sequence','recoil'].includes(enemy.phase)&&gunPoses.naturalWidth) {
   drawGunPose(1,x,y,enemy.face);
   return;
  }
@@ -339,7 +374,8 @@ function drawHero(x, y) {
   ctx.restore();
   return;
  }
- if(weaponPoses.naturalWidth&&(hero.action==='knife'||hero.action==='shoot'&&hasAutomatic)) {
+ const firing=shotTime>0&&['idle','walk'].includes(hero.action);
+ if(weaponPoses.naturalWidth&&(hero.action==='knife'||firing&&hasAutomatic)) {
   const frame=hero.action==='knife'?0:1;
   ctx.save();
   ctx.translate(x,y);
@@ -348,7 +384,7 @@ function drawHero(x, y) {
   ctx.restore();
   return;
  }
- if (mission===2 && shotTime>0 && gunPoses.naturalWidth && hero.action==='shoot') {
+ if (firing && gunPoses.naturalWidth) {
   drawGunPose(0,x,y,hero.face);
   return;
  }
@@ -373,6 +409,8 @@ function missionWaves() {return mission===1?carparkWaves:mission===2?worksWaves:
 function activeCover() {
  const room=worksRoom();
  if(!room) return [];
+ const run=gunRun();
+ if(run) return run.cover[raidAlarm?'alert':'quiet'];
  const cover=room.cover||[];
  if(raidAlarm&&room.id==='dispatch') return [...cover,raidShutter];
  const leader=room.id==='leader'?enemies.find(e=>e.boss):null;
@@ -383,12 +421,16 @@ function arenaDepth() {return missionWaves()[wave-1]?.depth||[432,558]}
 function readCheckpoint() {
  try {
   const saved=JSON.parse(localStorage.getItem(saveKey));
-  if(saved&&Object.hasOwn(checkpoints,saved.id)&&Number.isSafeInteger(saved.score)&&saved.score>=0) return {id:saved.id,score:saved.score,alarm:saved.alarm===true};
+  if(saved&&Object.hasOwn(checkpoints,saved.id)&&Number.isSafeInteger(saved.score)&&saved.score>=0) {
+   const maxSection=(gunRuns[saved.id]?.sections.length||1)-1;
+   const section=Number.isInteger(saved.section)?Math.max(0,Math.min(maxSection,saved.section)):0;
+   return {id:saved.id,score:saved.score,alarm:saved.alarm===true,roofAlert:saved.roofAlert===true,section};
+  }
  } catch {}
  return null;
 }
 function saveCheckpoint(id) {
- checkpoint={id,score,alarm:raidAlarm};
+ checkpoint={id,score,alarm:raidAlarm,roofAlert,section:gunLeg()?gunSection:0};
  checkpointNotice=time+2.1;
  try {localStorage.setItem(saveKey,JSON.stringify(checkpoint))} catch {}
 }
@@ -411,8 +453,11 @@ function objective() {
    if(room.id==='dispatch'&&!hasCard) return alerted?'ALARM  ·  GET THE PASS AND CLEAR THE GUARDS':'GET THE PASS FROM THE MARKED GUARD';
    return alerted?'ALARM  ·  CLEAR THE GUARDS TO EXIT':'STAY LOW  ·  MAKE IT TO THE EXIT';
   }
-  if(room.automatic) return hasAutomatic?'CLEAR THE STORES  ·  HOLD '+(mobileControls?'FIRE':'L'):'PICK UP THE AUTOMATIC';
-  return mobileControls?'SHOOT FROM OPEN LANES  ·  USE COVER':'L SHOOT  ·  R RELOAD  ·  USE COVER';
+  if(room.automatic&&!hasAutomatic) return 'PICK UP THE AUTOMATIC';
+  const leg=gunLeg();
+  if(gunExitTime>0) return 'OPENING THE GATE';
+  if(enemies.every(e=>e.hp<=0)) return gunSection===gunRun().sections.length-1?'WALK TO THE GATE SWITCH  ›':'CLEAR  ·  KEEP MOVING  ›';
+  return leg.label+'  ·  '+(gunSection===0?(mobileControls?'FIRE  ·  RELOAD  ·  DODGE':'L FIRE  ·  R RELOAD  ·  SPACE DODGE'):'CLEAR THE WAY');
  }
  if(mission===3) {
   if(towpathKey) return 'PICK UP THE BAY 3 KEY';
@@ -440,8 +485,12 @@ function hud() {
  text(location,856,45,12,'#e8edde');
  const progress=mission===1
   ? (wave<carparkWaves.length ? 'CREW DOWN  '+defeated+' / '+carparkCrewSize : bikeWrecked ? 'MOTORBIKE WRECKED' : 'LOCK UNDER ATTACK')
-  : (isStealth()?stealthStatus():isArmed()?(reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
+  : (isStealth()?stealthStatus():isArmed()?(!weaponReady()?'COLLECT WEAPON':reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
  text(progress,856,68,11,bikeWrecked&&mission===1||progress==='IN SIGHT'||alerted?C.orange:C.lime);
+ if(gunLeg()) {
+  for(let i=0;i<gunRun().sections.length;i++) rect(1012+i*16,61,10,5,i<=gunSection?C.lime:'#456269');
+  if(coverFeedback>0) text('COVER BLOCKED THE SHOT',hero.x-camera,hero.y+23,10,'#f6db9b','center');
+ }
  if(mission===2&&['stock','dispatch','armory'].includes(worksRoom().id)) {
   text(raidAlarm?'SECURITY  ·  ALERT':'SECURITY  ·  QUIET',856,83,8,raidAlarm?C.orange:'#a1b8b7');
  }
@@ -525,13 +574,16 @@ const aftermath = {
 };
 const workshopDoor={
  lines:[
-  ['20:47 · BAY 3','Dave clears the loading yard. The leader drops the shutter and Dave’s pistol skids underneath it.'],
+  ['20:47 · BAY 3','Dave hits the shutter switch. The leader cuts the power mid-open and Dave loses his pistol sliding underneath.'],
   ['DAVE','They’ve left the workshop door open. I’m going through.'],
  ],
  room:2,button:'ENTER THE WORKSHOP',end:()=>enterCheckpoint('workshop'),
 };
 const roofClear={
- lines:[['20:44 · THE LOADING YARD','The roof goes quiet. Dave leaves the long gun in the Picasso and heads for the Bay 3 door.']],
+ get lines(){return roofAlert?[
+  ['RADIO · THE LOADING YARD','“Someone’s outside. Get another pair of eyes on the vehicle gate.”'],
+  ['DAVE','They heard that. The loading yard’s still my way in.'],
+ ]:[['20:44 · THE LOADING YARD','The roof goes quiet. Dave leaves the long gun in the Picasso and heads for the Bay 3 door.']]},
  art:[3],button:'ENTER THE LOADING YARD',end:()=>enterCheckpoint('yard'),
 };
 const receiving={
@@ -586,6 +638,7 @@ function startCutscene(scene) {
  canvas.focus();
 }
 function beginIntro() {
+ roofAlert=false;
  mission=1;
  camera=0;
  bikeWrecked=false;
@@ -611,8 +664,7 @@ function spawnWave() {
  const grinder=mission===1&&wave===carparkWaves.length;
  const boss=plan.id==='leader';
  const rider=mission===3&&wave===2;
- const extra=raidAlarm&&plan.id==='dispatch'?[[955,466,'charger']]:
-  raidAlarm&&plan.id==='armory'?[[965,430,'guard']]:[];
+ const extra=raidAlarm&&plan.id==='dispatch'?[[955,466,'charger']]:[];
  const positions=[...plan.positions,...extra];
  positions.forEach(([x,y,role],i)=>{
   const style=boss?'leader':role||'bruiser';
@@ -626,7 +678,27 @@ function spawnWave() {
    aim:0,face:-1,action:'idle',timer:0,cool:.65+i*.21,step:0,hit:0,dead:0,mopedFrame:i%2+1,ride:plan.mopeds&&i<2?.65:0});
  });
 }
-function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
+function startGunSection(index,resuming=false) {
+ gunSection=index;
+ const leg=gunLeg();
+ const onAlert=worksRoom().id==='yard'?roofAlert:raidAlarm;
+ const threats=onAlert&&leg.alert?[...leg.threats,...leg.alert]:leg.threats;
+ for(const [i,[x,y,role]] of threats.entries()) {
+  const ranged=role==='pistol'||role==='automatic';
+  const style=ranged?'bruiser':role;
+  const hp=ranged?68:enemyStyles[style].hp;
+  enemies.push({x,y,hp,maxHp:hp,ranged,style,automatic:role==='automatic',sectorStart:leg.start,sectorEnd:leg.gate,
+   face:-1,action:'idle',timer:0,cool:.84+i*.29,attackPhase:'approach',phase:'stalk',step:0,hit:0,dead:0,
+   guardBroken:0,flankSide:i%2?1:-1,swingCount:0,aim:0,burst:0});
+ }
+ if(resuming) {
+  hero.x=leg.start;
+  camera=Math.max(0,Math.min(gunRun().width-W,hero.x-350));
+  if(worksRoom().automatic&&index>0) hasAutomatic=true;
+  ammo=magazine();
+ }
+}
+function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false,roofAlertAtEntry=false,section=0) {
  clearInputs();
  mission=chapter;
  Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,chain:0,chainTime:0,buffer:null,connected:false});
@@ -652,10 +724,14 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
  ammo=magazineSize;
  shotTime=0;
  reloadTime=0;
+ fireCooldown=fireBuffer=coverFeedback=0;
  tracers=[];
  projectiles=[];
  mode='play';
  raidAlarm=chapter===2&&alarmAtEntry;
+ roofAlert=chapter===2&&roofAlertAtEntry;
+ gunSection=0;
+ gunExitTime=0;
  alerted=raidAlarm&&worksWaves[firstWave-1]?.id==='dispatch';
  spawnWave();
  if(worksRoom()?.stealth) soundtrackCue(alerted?'alarm':'patrol');
@@ -663,6 +739,7 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
  passcard=null;
  hasCard=false;
  hasAutomatic=false;
+ if(gunRun()) startGunSection(section,true);
  scopePointer=null;
  scope=isScoped()?newScope():null;
  canvas.focus();
@@ -670,13 +747,13 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
 function enterCheckpoint(id) {
  const {chapter,wave:firstWave}=checkpoints[id];
  const alarm=raidAlarm;
- startGame(chapter,firstWave,score,alarm);
+ startGame(chapter,firstWave,score,alarm,roofAlert);
  saveCheckpoint(id);
 }
 function resumeCheckpoint() {
  if(!checkpoint) {startGame(1);return}
  const {chapter,wave:firstWave}=checkpoints[checkpoint.id];
- startGame(chapter,firstWave,checkpoint.score,checkpoint.alarm);
+ startGame(chapter,firstWave,checkpoint.score,checkpoint.alarm,checkpoint.roofAlert,checkpoint.section);
  if(checkpoint.id==='dawn') startCutscene(epilogue);
 }
 function retryMission() {
@@ -782,11 +859,12 @@ function damageEnemy(enemy,damage,knockback,x,y) {
 }
 function dodge() {
  if(mode!=='play'||isScoped()||hero.action==='hurt'||hero.action==='dodge') return;
- if(isStealth()) crouched=false;
  const boss=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.phase==='windup'&&
   Math.abs(e.x-hero.x)<155&&Math.abs(e.y-hero.y)<75);
  const strike=strikes[hero.action];
  if(hero.cool>0&&!boss&&!(strike&&hero.timer<=strike.recovery&&hero.connected)) return;
+ if(isStealth()) crouched=false;
+ shotTime=0;
  const dx=moveX(),dy=moveY(),length=Math.hypot(dx,dy)||1;
  hero.dodgeDirection=dx||dy?dx/length:hero.face;
  hero.dodgeLane=dy/length;
@@ -809,7 +887,7 @@ function dodge() {
 function reload() {
  if(mode!=='play') return;
  if(isScoped()) {scope.mag=4;scope.cool=Math.max(scope.cool,1);return}
- if(!isArmed()||ammo===magazine()||reloadTime>0) return;
+ if(!weaponReady()||ammo===magazine()||reloadTime>0) return;
  reloadTime=hasAutomatic?1.10:.85;
  tone(230,.08,'triangle',.035);
 }
@@ -844,7 +922,8 @@ function slideAroundCover(oldX,oldY,x,y,minY,maxY) {
  return [x,y];
 }
 function gunTarget() {
- let target, closest=640;
+ if(!weaponReady()) return;
+ let target, closest=620;
  for (const enemy of enemies) {
   const distance=(enemy.x-hero.x)*hero.face;
   if(enemy.hp>0&&distance>12&&distance<closest&&Math.abs(enemy.y-hero.y)<=25&&coverBetween(hero.x,enemy.x,hero.y)===undefined) {
@@ -854,26 +933,36 @@ function gunTarget() {
  }
  return target;
 }
+function pressFire() {
+ if(!weaponReady()&&!isScoped()) return;
+ if(isScoped()) {shoot();return}
+ fireBuffer=.28;
+ shoot();
+}
 function shoot() {
  if(mode!=='play') return;
  if(isScoped()) {fireScope();return}
- if(!isArmed()||worksRoom()?.automatic&&!hasAutomatic||hero.cool>0||reloadTime>0||hero.action==='hurt') return;
- if(ammo===0) {reload();return}
+ if(!weaponReady()||fireCooldown>0||reloadTime>0||hero.timer>0) return;
+ if(ammo===0) {fireBuffer=0;reload();return}
  ammo--;
- shotTime=hasAutomatic?.105:.20;
- hero.cool=hasAutomatic?.13:.29;
- if(hero.action!=='dodge') {hero.action='shoot';hero.timer=shotTime}
+ fireBuffer=0;
+ shotTime=hasAutomatic?.09:.14;
+ fireCooldown=hasAutomatic?.14:.26;
  const target=gunTarget();
  const stop=coverBetween(hero.x,hero.x+hero.face*620,hero.y);
  const endX=target?target.x-hero.face*14:stop??hero.x+hero.face*620;
  const startX=hero.x+hero.face*Math.min(67,Math.abs(endX-hero.x)*.75);
- tracers.push({startX,endX,y:hero.y-110,endY:target?target.y-110:hero.y-110,life:.085});
- tone(135,.09,'square',.07);
- shake=3;
+ tracers.push({startX,endX,y:hero.y-110,endY:hero.y-110,life:.085});
+ tone(hasAutomatic?155:105,hasAutomatic?.065:.13,'square',hasAutomatic?.058:.076);
+ hitParticles(startX,hero.y-110,'#ffdca2',hasAutomatic?3:5);
+ shake=Math.max(shake,hasAutomatic?1.5:3);
  if(target) {
   damageEnemy(target,hasAutomatic?19:34,hasAutomatic?6:14,endX,target.y-110);
   score+=100;
- } else if(stop!==undefined) hitParticles(stop,hero.y-110,'#c5ac83',7);
+ } else if(stop!==undefined) {
+  hitParticles(stop,hero.y-110,'#ffe0a3',9);
+  tone(425,.07,'triangle',.04);
+ }
 }
 function hurtDave(damage) {
  if(hero.inv>0) return;
@@ -945,14 +1034,20 @@ function updateShooter(enemy,dt) {
  }
  enemy.face=Math.sign(dx)||enemy.face;
  enemy.cool-=dt;
+ const depth=arenaDepth();
+ const oldX=enemy.x,oldY=enemy.y;
  if(Math.abs(dx)>380) enemy.x+=enemy.face*73*dt;
  if(Math.abs(dy)>10) enemy.y+=Math.sign(dy)*47*dt;
+ [enemy.x,enemy.y]=slideAroundCover(oldX,oldY,enemy.x,enemy.y,...depth);
  enemy.action=Math.abs(dx)>380||Math.abs(dy)>10?'walk':'idle';
  enemy.step+=dt*10;
- if(enemy.cool<=0&&Math.abs(dy)<=24&&Math.abs(dx)<=545) enemy.aim=.68;
+ if(enemy.cool<=0&&Math.abs(dy)<=24&&Math.abs(dx)<=545) enemy.aim=enemy.automatic?.72:.66;
 }
 function updateShots(dt) {
  shotTime=Math.max(0,shotTime-dt);
+ fireCooldown=Math.max(0,fireCooldown-dt);
+ fireBuffer=Math.max(0,fireBuffer-dt);
+ coverFeedback=Math.max(0,coverFeedback-dt);
  if(reloadTime>0) {
   reloadTime=Math.max(0,reloadTime-dt);
   if(reloadTime===0) ammo=magazine();
@@ -966,7 +1061,11 @@ function updateShots(dt) {
   round.x=stop??next;
   if(stop!==undefined) {
    round.life=0;
-   hitParticles(stop,round.y-110,'#c5ac83',7);
+   hitParticles(stop,round.y-110,'#ffdcaa',7);
+   if(Math.abs(round.y-hero.y)<=23&&Math.abs(stop-hero.x)<=240&&Math.sign(hero.x-stop)===Math.sign(round.vx)) {
+    if(coverFeedback===0) tone(525,.07,'triangle',.025);
+    coverFeedback=.55;
+   }
   }
   round.life-=dt;
   if(Math.abs(round.y-hero.y)<=21&&hero.x>=Math.min(oldX,round.x)-12&&hero.x<=Math.max(oldX,round.x)+12&&
@@ -975,7 +1074,30 @@ function updateShots(dt) {
    hurtDave(round.damage||13);
   }
  }
- projectiles=projectiles.filter(round=>round.life>0&&round.x>0&&round.x<W);
+ projectiles=projectiles.filter(round=>round.life>0&&round.x>0&&round.x<(gunRun()?.width||W));
+}
+function advanceGunRun(dt) {
+ const run=gunRun(),leg=gunLeg();
+ if(gunExitTime>0) {
+  gunExitTime+=dt;
+  if(gunExitTime>=.44) startCutscene(roomExit[worksRoom().id]);
+  return;
+ }
+ if(hero.x<leg.gate-5||enemies.some(e=>e.hp>0)) return;
+ if(gunSection===run.sections.length-1) {
+  gunExitTime=dt;
+  tone(160,.28,'triangle',.065);
+  return;
+ }
+ enemies=enemies.filter(e=>e.x>=leg.gate-W);
+ projectiles=[];
+ tracers=[];
+ hero.hp=Math.min(100,hero.hp+24);
+ hero.inv=Math.max(hero.inv,.65);
+ startGunSection(gunSection+1);
+ hero.x=gunLeg().start;
+ saveCheckpoint(worksRoom().id);
+ tone(360,.12,'triangle',.045);
 }
 function endGame(win){mode=win?'win':'lost';localStorage.setItem('lockBest',String(Math.max(score,Number(localStorage.getItem('lockBest')||0))));if(win){clearCheckpoint();tone(660,.6,'triangle',.04)}}
 function togglePause(){if(mode==='play'||mode==='cutscene'){previousMode=mode;mode='pause';clearInputs()}else if(mode==='pause'){mode=previousMode;canvas.focus()}}
@@ -1028,7 +1150,8 @@ function update(dt) {
   hero.x+=hero.face*step;
  }
  const plan=missionWaves()[wave-1];
- hero.x=Math.max(90,Math.min(plan.gate,hero.x));
+ const leg=gunLeg();
+ hero.x=Math.max(90,Math.min(leg?.gate??plan.gate,hero.x));
  const [minY,maxY]=arenaDepth();
  hero.y=Math.max(minY,Math.min(maxY,hero.y));
  [hero.x,hero.y]=slideAroundCover(previousX,previousY,hero.x,hero.y,minY,maxY);
@@ -1038,7 +1161,8 @@ function update(dt) {
   hero.action=distance?'walk':'idle';
   hero.walkDistance=distance?(hero.walkDistance+distance)%strideLength:0;
  }
- const targetCamera = mission===1 ? Math.max(0,Math.min(1660,hero.x-380)) : 0;
+ const scrollLimit=mission===1?1660:gunRun()?gunRun().width-W:0;
+ const targetCamera=Math.max(0,Math.min(scrollLimit,hero.x-380));
  camera += (targetCamera-camera)*Math.min(1,dt*5);
  if (mission===1 && wave===carparkWaves.length && !bikeWrecked && hero.x>=grinderX-225) {
   bikeWrecked=true;
@@ -1060,9 +1184,10 @@ function update(dt) {
  }
  updateShots(dt);
  if (mode!=='play') return;
- if (keys.l) shoot();
+ if(fireBuffer>0||hasAutomatic&&keys.l) shoot();
  for (const enemy of enemies) {
   updateEnemy(enemy,dt);
+  if(enemy.sectorEnd) enemy.x=Math.max(enemy.sectorStart-18,Math.min(enemy.sectorEnd-12,enemy.x));
   if (mode!=='play') return;
  }
  if(isStealth()&&hero.x>=985&&(!alerted||enemies.every(e=>e.hp<=0))&&(worksRoom().card===undefined||hasCard)) {
@@ -1070,7 +1195,9 @@ function update(dt) {
   startCutscene(roomExit[worksRoom().id]);
   return;
  }
- if(towpathKey) {
+ if(leg) {
+  advanceGunRun(dt);
+ } else if(towpathKey) {
   if(Math.abs(hero.x-towpathKey.x)<35&&Math.abs(hero.y-towpathKey.y)<26) {
    towpathKey=null;
    tone(520,.18,'triangle',.06);
@@ -1112,13 +1239,14 @@ function dismount(enemy) {
 function updateEnemy(enemy,dt) {
  if (enemy.hit>0) {
   enemy.x+=(enemy.knockback||0)*Math.min(dt,enemy.hit);
-  if(mission===2) enemy.x=Math.max(80,Math.min(1010,enemy.x));
+  if(mission===2&&!enemy.sectorEnd) enemy.x=Math.max(80,Math.min(1010,enemy.x));
   enemy.hit=Math.max(0,enemy.hit-dt);
   if (enemy.hp>0&&!enemy.boss) return;
  }
  if (enemy.hp<=0) {enemy.dead+=dt;return}
  if(enemy===hero.knifeTarget&&hero.action==='knife'&&!alerted) return;
  if(enemy.patrol&&!alerted) {updatePatrol(enemy,dt);return}
+ if(enemy.sectorEnd&&Math.abs(hero.x-enemy.x)>575) return;
  if(!enemy.grinder&&!enemy.grinderBoss&&!enemy.ride&&Math.abs(enemy.y-hero.y)<25) {
   const gap=enemy.x-hero.x;
   if(Math.abs(gap)<42) {
@@ -1433,7 +1561,7 @@ function updateLeader(enemy,dt) {
  enemy.phaseTime-=dt;
  if(enemy.phaseTime>0) return;
  if(enemy.phase==='tell'||enemy.phase==='sequence') {
-  enemy.action='punch';
+  enemy.action=stage===1?'shoot':'punch';
   if(stage===1) {
    putRound(enemy,enemy.lane,525,17);
   } else {
@@ -1562,7 +1690,11 @@ function fireScope() {
   if(scope.guards.every(guard=>guard.down)) scope.done=.83;
  } else {
   scope.misses++;
-  if(scope.misses>=3) endGame(false);
+  if(scope.misses>=3) {
+   roofAlert=true;
+   scope.done=.85;
+   tone(230,.20,'triangle',.06);
+  }
  }
 }
 function drawRoofLookout(guard) {
@@ -1674,7 +1806,7 @@ function drawScope() {
  text('MISSES  '+scope.misses+' / 3',1057,68,12,scope.misses?C.orange:'#afbdbe','right');
  const hint=mobileControls?'DRAG TO PAN  ·  TAP FIRE':'DRAG OR ARROWS TO PAN  ·  CLICK OR L TO FIRE  ·  R RELOAD';
  if(mode==='play') {
-  if(scope.done>0) text('ROOFLINE CLEAR',cx,mobileControls?31:563,13,C.lime,'center');
+  if(scope.done>0) text(roofAlert?'YARD ALERTED':'ROOFLINE CLEAR',cx,mobileControls?31:563,13,C.lime,'center');
   else if(mobileControls) text(hint,38,92,11,'#f2dfbc');
   else text(hint,cx,563,13,'#f2dfbc','center');
  }
@@ -1738,12 +1870,67 @@ function drawTowpathBollards() {
   ellipse(x,y-43,4.5,3,'#767a73');
  }
 }
+function drawGunRun() {
+ const run=gunRun(),leg=gunLeg();
+ if(run.image.naturalWidth) {
+  ctx.drawImage(run.image,-camera,0,run.width,H);
+  if(gunExitTime>0) {
+   const {left,right,top,bottom,split}=run.door;
+   const x=left-camera,width=right-left,height=bottom-top;
+   const opening=Math.min(1,gunExitTime/.44);
+   ctx.save();
+   ctx.beginPath();
+   ctx.rect(x,top,width,height);
+   ctx.clip();
+   rect(x,top,width,height,'#121e27');
+   glow(x+width*.22,bottom,107,'#f3b16a39');
+   const scaleX=run.image.width/run.width,scaleY=run.image.height/H;
+   if(split) {
+    const half=width/2,travel=opening*half*.58;
+    for(const side of [0,1]) {
+     const offset=half*side;
+     ctx.drawImage(run.image,(left+offset)*scaleX,top*scaleY,half*scaleX,height*scaleY,
+      x+offset+(side===0?-travel:travel),top,half,height);
+    }
+   } else ctx.drawImage(run.image,left*scaleX,top*scaleY,width*scaleX,height*scaleY,x,top-opening*130,width,height);
+   ctx.restore();
+  }
+ } else {
+  rect(0,0,W,H,'#203040');
+  rect(0,418,W,H-418,'#394042');
+ }
+ const x=leg.gate-camera;
+ const final=gunSection===run.sections.length-1;
+ const ready=enemies.every(e=>e.hp<=0);
+ if(x>=15&&x<=W+15) {
+  const color=ready?C.lime:'#e7a25b';
+  if(final) {
+   rect(x-7,363,15,117,'#2b393c');
+   rect(x-8,363,16,25,'#10252d');
+   glow(x,374,26,color+'55');
+   rect(x-4,369,8,8,color);
+  }
+  if(ready||Math.abs(hero.x-leg.gate)<105) {
+   const y=mobileControls?250:307,mark=ready?(final?'SWITCH  ›':'GO  ›'):'CLEAR TO ADVANCE';
+   const markX=Math.min(x-12,W-151);
+   rect(markX,y-15,mark.length*8+14,21,'#101c26e5');
+   text(mark,markX+7,y,13,color);
+  }
+ }
+ if(worksRoom().id==='yard') {
+  for(let i=0;i<62;i++) {
+   const x=((i*103-time*(52+i%5)-camera)%W+W)%W;
+   const y=(i*127+time*(223+i%13))%H;
+   line(x,y,x-3,y+12,'#abc9e02b');
+  }
+ }
+}
 function drawBattle() {
  if(isScoped()) {drawScope();return}
  if(mission===3) drawRoom(wave-1);
  else if(mission===2) {
   const room=worksRoom();
-  if(room.id==='yard') showStoryPanel(3);
+  if(gunRun()) drawGunRun();
   else drawRoom(room.panel??2);
  } else street();
  if(mission===3&&wave===2) {
@@ -1766,9 +1953,10 @@ function drawBattle() {
  if(leader?.bossStage===2) drawPumpSteam(leader);
  if(isStealth()) drawStealthFloor();
  if(worksRoom()?.automatic&&!hasAutomatic) {
-  glow(219,458,31,'#fac26b40');
-  text('AUTOMATIC',219,447,14,C.lime,'center');
-  drawChapterProp(1,191,457,56,30);
+  const x=219-camera;
+  glow(x,458,31,'#fac26b40');
+  text('AUTOMATIC',x,447,14,C.lime,'center');
+  drawChapterProp(1,x-28,457,56,30);
  }
  if (mission===1 && wave<carparkWaves.length && grinderX-camera<W+90) drawGrinder(grinderX-camera,439);
  const objects=[{x:hero.x,y:hero.y,player:true},...enemies,...activeCover().map(c=>({...c,cover:true,x:c.left}))];
@@ -1800,9 +1988,12 @@ function drawBattle() {
    if(entity.phase==='windup') text('! DODGE',x,entity.y-181,17,C.orange,'center');
    if(entity.phase==='exposed') text('COUNTER NOW',x,entity.y-181,14,C.lime,'center');
   }
-  if(entity.ranged&&entity.aim>0) {
-   const limit=coverBetween(entity.x,entity.x+entity.face*420,entity.y);
-   line(x+entity.face*42,entity.y-110,(limit??entity.x+entity.face*420)-camera,entity.y-110,'#ff645488',1);
+  if(entity.ranged&&(entity.aim>0||entity.burst>0)) {
+   const end=entity.x+entity.face*545;
+   const limit=coverBetween(entity.x,end,entity.y)??end;
+   const direction=entity.face, warningStart=x+direction*Math.min(42,Math.abs(limit-entity.x));
+   line(warningStart,entity.y-110,limit-camera,entity.y-110,'#ff64548c',1.5);
+   rect(Math.min(x,limit-camera),entity.y-5,Math.abs(entity.x-limit),10,'#ff815638');
    text('!',x,entity.y-176,19,C.orange,'center');
   }
   if (entity.hp<entity.maxHp||entity.boss||entity.grinderBoss) {
@@ -1816,8 +2007,8 @@ function drawBattle() {
  for(const round of projectiles) line(round.x-camera,round.y-110,round.x-camera-round.vx*.055,round.y-110,'#ff925c',4);
  const target=mode==='play'&&isArmed()?gunTarget():null;
  if(target) {
-  const x=target.x-camera,y=target.y-110;
-  ctx.strokeStyle='#ffeaa6';
+  const x=target.x-camera,y=hero.y-110;
+  ctx.strokeStyle=fireCooldown>0||reloadTime>0?'#f3c69b85':'#fff2bb';
   ctx.lineWidth=2;
   ctx.strokeRect(x-12,y-12,24,24);
  }
@@ -1946,7 +2137,7 @@ function draw() {
  }
 }
 function loop(ts){const dt=Math.min(.033,(ts-last)/1000||.016);last=ts;if(mode!=='pause')time+=dt;update(dt);renderFrame();requestAnimationFrame(loop)}
-window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys[e.key.length===1?e.key.toLowerCase():e.key]=true;if(e.repeat)return;if(e.key==='Enter'&&mobileControls)requestMobilePresentation();if(e.key==='Enter')next();if(e.key.toLowerCase()==='p'||e.key==='Escape')togglePause();if(e.key===' ')dodge();if(e.key.toLowerCase()==='c')toggleCrouch();if(e.key.toLowerCase()==='x')knife();if(e.key.toLowerCase()==='j')attack('punch');if(e.key.toLowerCase()==='k')attack('kick');if(e.key.toLowerCase()==='l')shoot();if(e.key.toLowerCase()==='r')reload()});window.addEventListener('keyup',e=>keys[e.key.length===1?e.key.toLowerCase():e.key]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(mode==='play')togglePause()});
+window.addEventListener('keydown',e=>{if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key))e.preventDefault();keys[e.key.length===1?e.key.toLowerCase():e.key]=true;if(e.repeat)return;if(e.key==='Enter'&&mobileControls)requestMobilePresentation();if(e.key==='Enter')next();if(e.key.toLowerCase()==='p'||e.key==='Escape')togglePause();if(e.key===' ')dodge();if(e.key.toLowerCase()==='c')toggleCrouch();if(e.key.toLowerCase()==='x')knife();if(e.key.toLowerCase()==='j')attack('punch');if(e.key.toLowerCase()==='k')attack('kick');if(e.key.toLowerCase()==='l')pressFire();if(e.key.toLowerCase()==='r')reload()});window.addEventListener('keyup',e=>keys[e.key.length===1?e.key.toLowerCase():e.key]=false);window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);if(mode==='play')togglePause()});
 
 let mobileControls=false,rotatedMobile=false,mobilePresentationRequested=false;
 let viewport={width:0,height:0,screenWidth:0,screenHeight:0,dpr:1,scale:1,x:0,y:0,rotated:false};
@@ -2000,7 +2191,7 @@ function toggleSound(){sound=!sound;if(sound)tone(420,.2,'sine',.05)}
 function lockLandscape(){try{const result=screen.orientation?.lock?.('landscape');result?.catch?.(()=>{})}catch{}}
 function requestMobilePresentation(){if(!mobileControls||mobilePresentationRequested)return;mobilePresentationRequested=true;if(document.fullscreenElement){lockLandscape();return}try{const result=canvas.requestFullscreen?.({navigationUI:'hide'});if(result?.then)result.then(lockLandscape).catch(lockLandscape);else lockLandscape()}catch{lockLandscape()}}
 function toggleFullscreen(){if(document.fullscreenElement){document.exitFullscreen?.();try{screen.orientation?.unlock?.()}catch{};return}if(mobileControls){mobilePresentationRequested=false;requestMobilePresentation();return}canvas.requestFullscreen?.()}
-function clearInputs(){for(const key of Object.keys(keys))keys[key]=false;pointerKeys.clear();scopePointer=null}
+function clearInputs(){for(const key of Object.keys(keys))keys[key]=false;pointerKeys.clear();scopePointer=null;fireBuffer=0}
 function resizeViewport(){
  const screenWidth=window.innerWidth,screenHeight=window.innerHeight,dpr=Math.min(window.devicePixelRatio||1,2);
  mobileControls=mobileControls||navigator.maxTouchPoints>0||matchMedia('(any-pointer: coarse)').matches||screenWidth<=820;
@@ -2067,13 +2258,13 @@ function containsPoint(b,p){return p.x>=b.x&&p.x<=b.x+b.w&&p.y>=b.y&&p.y<=b.y+b.
 function releasePointer(id){const key=pointerKeys.get(id);pointerKeys.delete(id);if(key&&!Array.from(pointerKeys.values()).includes(key))keys[key]=false}
 function activeTouchButtons(){
  return touchButtons.filter(({key})=>{
-  if(key==='l'||key==='r') return isArmed()||isScoped();
+  if(key==='l'||key==='r') return weaponReady()||isScoped();
   if(key==='c'||key==='x') return isStealth();
   if(isScoped()) return key.startsWith('Arrow');
   return true;
  });
 }
-function holdButton(e,p){const button=activeTouchButtons().find(b=>containsPoint(b,p));if(button&&pointerKeys.get(e.pointerId)===button.key)return;releasePointer(e.pointerId);if(button){pointerKeys.set(e.pointerId,button.key);keys[button.key]=true;if(button.key===' ')dodge();else if(button.key==='j')attack('punch');else if(button.key==='k')attack('kick');else if(button.key==='l')shoot();else if(button.key==='r')reload();else if(button.key==='c')toggleCrouch();else if(button.key==='x')knife()}}
+function holdButton(e,p){const button=activeTouchButtons().find(b=>containsPoint(b,p));if(button&&pointerKeys.get(e.pointerId)===button.key)return;releasePointer(e.pointerId);if(button){pointerKeys.set(e.pointerId,button.key);keys[button.key]=true;if(button.key===' ')dodge();else if(button.key==='j')attack('punch');else if(button.key==='k')attack('kick');else if(button.key==='l')pressFire();else if(button.key==='r')reload();else if(button.key==='c')toggleCrouch();else if(button.key==='x')knife()}}
 canvas.addEventListener('pointerdown',e=>{
  e.preventDefault();canvas.focus();if(e.pointerType==='touch'&&!mobileControls){mobileControls=true;resizeViewport()}if(mobileControls)requestMobilePresentation();
  const p=pointerPosition(e);
