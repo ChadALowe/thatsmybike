@@ -23,10 +23,10 @@ const strikes = {
   damage:42,knockback:50,points:220,impact:12,step:165,box:[64,-119,87,-93],heavy:true},
 };
 const enemyStyles = {
- bruiser: {hp:64,speed:76,laneSpeed:62,reach:77,depth:27,windup:.38,recovery:.53,damage:10},
- flanker: {hp:51,speed:105,laneSpeed:96,reach:70,depth:26,windup:.27,recovery:.61,damage:8},
- guard: {hp:74,speed:68,laneSpeed:67,reach:82,depth:29,windup:.46,recovery:.5,damage:12},
- charger: {hp:71,speed:89,laneSpeed:74,reach:146,depth:31,windup:.53,recovery:.66,damage:15,dash:72},
+ bruiser: {hp:78,speed:76,laneSpeed:62,reach:77,depth:27,windup:.38,recovery:.53,damage:10},
+ flanker: {hp:64,speed:105,laneSpeed:96,reach:70,depth:26,windup:.27,recovery:.61,damage:8},
+ guard: {hp:88,speed:68,laneSpeed:67,reach:82,depth:29,windup:.46,recovery:.5,damage:12},
+ charger: {hp:84,speed:89,laneSpeed:74,reach:146,depth:31,windup:.53,recovery:.66,damage:15,dash:72},
  leader: {hp:197,speed:109,laneSpeed:86,reach:142,depth:32,windup:.47,recovery:.59,damage:17,dash:64},
 };
 let hitStop=0, impactBursts=[], damageFlash=0;
@@ -91,9 +91,9 @@ const gunRuns={
    {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,prop:1}],
     threats:[[690,478,'pistol'],[835,478,'flanker']],alert:[[827,536,'pistol']]},
    {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,prop:3},{left:1415,right:1545,y:464,prop:2}],
-    threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'flanker'],[1760,458,'guard']]},
+    threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'rusher'],[1760,458,'guard']]},
    {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,prop:1},{left:2325,right:2455,y:526,prop:2}],
-    threats:[[2275,468,'pistol'],[2410,526,'flanker'],[2545,533,'automatic'],[2660,455,'charger'],[2700,505,'guard']]},
+    threats:[[2275,468,'pistol'],[2410,526,'flanker'],[2545,533,'automatic'],[2660,455,'rusher'],[2700,505,'guard']]},
   ],
  },
  armory:{
@@ -102,9 +102,9 @@ const gunRuns={
    {label:'SECURITY CAGE',start:155,gate:900,cover:[{left:425,right:559,y:532,prop:3}],
     threats:[[680,508,'pistol'],[795,449,'charger'],[855,528,'guard']],alert:[[710,445,'automatic']],shutter:{left:361,right:446,y:492,shutter:true}},
    {label:'PARTS AISLES',start:921,gate:1820,cover:[{left:1110,right:1258,y:458,prop:2},{left:1390,right:1565,y:512,prop:0}],
-    threats:[[1295,503,'automatic'],[1490,463,'guard'],[1585,465,'pistol'],[1725,530,'flanker']]},
+    threats:[[1295,503,'automatic'],[1490,463,'guard'],[1585,465,'pistol'],[1725,530,'rusher']]},
    {label:'PUMP HALL GATE',start:1841,gate:2760,cover:[{left:2040,right:2190,y:529,prop:1},{left:2330,right:2498,y:464,prop:3}],
-    threats:[[2245,466,'guard'],[2470,528,'automatic'],[2580,520,'charger'],[2650,461,'automatic']]},
+    threats:[[2245,466,'guard'],[2470,528,'automatic'],[2580,520,'rusher'],[2650,461,'automatic']]},
   ],
  },
 };
@@ -494,7 +494,7 @@ function objective() {
  }
  if (wave<carparkWaves.length) return waveCleared()?'GO  ›':'FIGHT YOUR WAY TO THE MOTORBIKE';
  const boss=enemies.find(enemy=>enemy.grinderBoss&&enemy.hp>0);
- if (boss?.phase==='windup') return dodgeLabel()+'  ·  DODGE THE GRINDER';
+ if (boss?.phase==='windup') return boss.pattern==='rush'?dodgeLabel()+'  ·  DODGE THE RUSH LATE':'SWEEP  ·  STEP OUT OF THE MARKED LANE';
  if (boss?.phase==='exposed') return counterLabel()+'  ·  COUNTER NOW';
  return bikeWrecked ? 'BAIT THE SWING, DODGE, THEN COUNTER' : 'GET TO THE MOTORBIKE';
 }
@@ -718,11 +718,11 @@ function startGunSection(index,resuming=false) {
  const threats=onAlert&&leg.alert?[...leg.threats,...leg.alert]:leg.threats;
  for(const [i,[x,y,role]] of threats.entries()) {
   const ranged=role==='pistol'||role==='automatic';
-  const style=ranged?'bruiser':role;
+  const style=ranged?'bruiser':role==='rusher'?'charger':role;
   const hp=ranged?68:enemyStyles[style].hp;
   enemies.push({x,y,hp,maxHp:hp,ranged,style,automatic:role==='automatic',sectorStart:leg.start,sectorEnd:leg.gate,
    face:-1,action:'idle',timer:0,cool:.84+i*.29,attackPhase:'approach',phase:'stalk',step:0,hit:0,dead:0,
-   guardBroken:0,flankSide:i%2?1:-1,swingCount:0,aim:0,burst:0});
+   rusher:role==='rusher',guardBroken:0,flankSide:i%2?1:-1,swingCount:0,aim:0,burst:0});
  }
  if(resuming) {
   hero.x=leg.start;
@@ -823,6 +823,11 @@ function attack(input) {
  const strike=strikes[kind];
  const dx=moveX();
  if(dx) hero.face=dx;
+ const grab=input==='punch'&&openingBrawl()?throwTarget():null;
+ if(grab) {
+  throwFighter(grab);
+  return;
+ }
  hero.action=kind;
  hero.chain=kind==='punch'?1:kind==='cross'?2:0;
  hero.chainTime=.64;
@@ -840,12 +845,39 @@ function waveCleared() {
  return enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12);
 }
 const knockdownDuration=1.25;
+function throwTarget() {
+ return enemies.find(enemy=>enemy.hp>0&&!enemy.knockdown&&!enemy.ride&&
+  (enemy.counterOpen>0||enemy.guardBroken>0)&&
+  (enemy.x-hero.x)*hero.face>0&&Math.abs(enemy.x-hero.x)<55&&Math.abs(enemy.y-hero.y)<20);
+}
+function throwFighter(enemy) {
+ hero.action='hook';
+ hero.timer=strikes.hook.duration;
+ hero.cool=strikes.hook.cooldown;
+ hero.buffer=null;
+ hero.connected=false;
+ hero.chain=0;
+ hero.struck.clear();
+ for(const fighter of enemies) hero.struck.add(fighter);
+ damageEnemy(enemy,22,82,enemy.x,enemy.y-90);
+ enemy.face=-hero.face;
+ enemy.counterOpen=0;
+ enemy.guardBroken=0;
+ enemy.knockdown=knockdownDuration;
+ enemy.throwDirection=hero.face;
+ enemy.knockback=hero.face*410;
+ impactAt(enemy.x,enemy.y-90,8,C.lime);
+ floaters.push({x:enemy.x,y:enemy.y-154,text:'THROW',life:.65,color:C.lime});
+ score+=150;
+}
 function resolveAttack(strike) {
  const [near,top,far,bottom]=strike.box;
  const left=hero.x+(hero.face===1?near:-far);
  const right=hero.x+(hero.face===1?far:-near);
  for(const enemy of enemies) {
-  if(enemy.hp<=0||enemy.knockdown>0||hero.struck.has(enemy)||Math.abs(enemy.y-hero.y)>34) continue;
+  const depth=Math.abs(enemy.y-hero.y);
+  const laneTolerance=openingBrawl()&&strike===strikes.punch?40:34;
+  if(enemy.hp<=0||enemy.knockdown>0||hero.struck.has(enemy)||depth>laneTolerance) continue;
   const hitLeft=Math.max(left,enemy.x-24),hitRight=Math.min(right,enemy.x+24);
   const hitTop=Math.max(hero.y+top,enemy.y-144),hitBottom=Math.min(hero.y+bottom,enemy.y-55);
   if(hitLeft>=hitRight||hitTop>=hitBottom) continue;
@@ -939,8 +971,8 @@ function damageEnemy(enemy,damage,knockback,x,y) {
 }
 function dodge() {
  if(mode!=='play'||isScoped()||hero.action==='hurt'||hero.action==='dodge') return;
- const boss=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.phase==='windup'&&
-  Math.abs(e.x-hero.x)<155&&Math.abs(e.y-hero.y)<75);
+ const boss=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.phase==='windup'&&e.pattern==='rush'&&e.phaseTime<=.26&&
+  Math.abs(e.x-hero.x)<230&&Math.abs(e.y-hero.y)<75);
  const strike=strikes[hero.action];
  const cancelWindow=strike&&hero.timer<=strike.recovery+.055;
  if(hero.evadeCooldown>0&&!boss&&!cancelWindow) return;
@@ -1087,25 +1119,36 @@ function updateGrinder(enemy,dt) {
  if(enemy.phase==='hunt') {
   const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
   enemy.face=Math.sign(dx)||enemy.face;
-  if(Math.abs(dx)>102) enemy.x+=enemy.face*104*dt;
+  const rush=(enemy.swings||0)%2===1;
+  const reach=rush?205:107;
+  if(Math.abs(dx)>reach-5) enemy.x+=enemy.face*104*dt;
   if(Math.abs(dy)>12) enemy.y+=Math.sign(dy)*66*dt;
-  if(Math.abs(dx)<=107&&Math.abs(dy)<=24) {
+  if(Math.abs(dx)<=reach&&Math.abs(dy)<=24) {
    enemy.phase='windup';
-   enemy.phaseTime=.64;
+   enemy.pattern=rush?'rush':'sweep';
+   enemy.lane=enemy.y;
+   enemy.phaseTime=rush?.72:.61;
    enemy.dodged=false;
-   tone(190,.17,'triangle',.055);
+   tone(rush?135:220,.17,'triangle',.055);
   }
   return;
  }
  enemy.phaseTime-=dt;
  if(enemy.phaseTime>0) return;
  if(enemy.phase==='windup') {
+  const rush=enemy.pattern==='rush';
+  const ahead=(hero.x-enemy.x)*enemy.face;
+  const inLane=Math.abs(hero.y-enemy.lane)<=(rush?34:24);
+  const inReach=ahead>=-18&&ahead<=(rush?222:141);
   enemy.phase='swing';
   enemy.phaseTime=.19;
-  if(!enemy.dodged&&Math.abs(hero.x-enemy.x)<=145&&Math.abs(hero.y-enemy.y)<=38) hurtDave(32);
+  enemy.swings=(enemy.swings||0)+1;
+  if(rush) enemy.x=Math.max(90,Math.min(2380,enemy.x+enemy.face*128));
+  enemy.whiffed=rush?enemy.dodged:!inLane||!inReach;
+  if(inLane&&inReach&&!enemy.dodged) hurtDave(rush?32:24);
   hitParticles(enemy.x+enemy.face*76,enemy.y-86,'#ffc16b',15);
   tone(95,.18,'sawtooth',.06);
- } else if(enemy.phase==='swing'&&enemy.dodged) {
+ } else if(enemy.phase==='swing'&&enemy.whiffed) {
   enemy.phase='exposed';
   enemy.phaseTime=1.65;
   hero.face=Math.sign(enemy.x-hero.x)||hero.face;
@@ -1258,7 +1301,17 @@ function update(dt) {
    if(enemy.hp>0&&!(enemy.knockdown>0)&&distance>0&&Math.abs(enemy.y-hero.y)<30) step=Math.min(step,Math.max(0,distance-42));
   }
   hero.x+=hero.face*step+moveX()*104*dt;
-  hero.y+=moveY()*78*dt;
+  const laneInput=moveY();
+  hero.y+=laneInput*78*dt;
+  if(!laneInput&&openingBrawl()&&strike===strikes.punch&&hero.timer>strike.contact) {
+   const target=enemies.find(enemy=>enemy.hp>0&&!enemy.knockdown&&
+    Math.abs(enemy.y-hero.y)<=40&&(enemy.x-hero.x)*hero.face>32&&
+    (enemy.x-hero.x)*hero.face<105);
+   if(target) {
+    const gap=target.y-hero.y;
+    hero.y+=Math.sign(gap)*Math.min(Math.max(0,Math.abs(gap)-18),54*dt);
+   }
+  }
  }
  const plan=missionWaves()[wave-1];
  const leg=gunLeg();
@@ -1365,12 +1418,30 @@ function dismount(enemy) {
 }
 function updateEnemy(enemy,dt) {
  if(enemy.knockdown>0) {
+  const previousX=enemy.x;
   enemy.x+=enemy.knockback*Math.min(dt,enemy.hit);
+  if(enemy.throwDirection) {
+   const other=enemies.find(target=>target!==enemy&&target.hp>0&&!target.knockdown&&!target.ride&&
+    !target.grinder&&!target.grinderBoss&&Math.abs(target.y-enemy.y)<24&&
+    (target.x-previousX)*enemy.throwDirection>0&&(target.x-enemy.x)*enemy.throwDirection<29);
+   if(other) {
+    const face=hero.face;
+    hero.face=enemy.throwDirection;
+    damageEnemy(other,16,32,other.x,other.y-86);
+    hero.face=face;
+    other.face=-enemy.throwDirection;
+    other.knockdown=knockdownDuration;
+    impactAt(other.x,other.y-86,5,'#ffd49a');
+    enemy.throwDirection=0;
+   }
+  }
   enemy.hit=Math.max(0,enemy.hit-dt);
+  if(enemy.hp<=0) enemy.dead+=dt;
   enemy.knockdown=Math.max(0,enemy.knockdown-dt);
   if(enemy.knockdown===0) {
    enemy.action='idle';
    enemy.cool=.28;
+   enemy.throwDirection=0;
   }
   return;
  }
@@ -1384,6 +1455,12 @@ function updateEnemy(enemy,dt) {
  if(enemy===hero.knifeTarget&&hero.action==='knife'&&!alerted) return;
  if(enemy.patrol&&!alerted) {updatePatrol(enemy,dt);return}
  if(enemy.sectorEnd&&Math.abs(hero.x-enemy.x)>575) return;
+ if(enemy.rusher&&!enemy.rushStarted) {
+  const pressuring=enemies.some(other=>other.sectorEnd===enemy.sectorEnd&&other.ranged&&other.hp>0&&other.aim>0);
+  if(!pressuring&&Math.abs(hero.x-enemy.x)>315) return;
+  enemy.rushStarted=true;
+  floaters.push({x:enemy.x,y:enemy.y-168,text:'RUSHER',life:.8,color:C.orange});
+ }
  if(!enemy.grinder&&!enemy.grinderBoss&&!enemy.ride&&Math.abs(enemy.y-hero.y)<25) {
   const gap=enemy.x-hero.x;
   if(Math.abs(gap)<42) {
@@ -1469,16 +1546,36 @@ function updateFighter(enemy,dt) {
 
  const flanking=enemy.style==='flanker'&&Math.abs(dx)>70&&Math.abs(dx)<220;
  const sideLane=dy+enemy.flankSide*47;
- const lane=flanking?sideLane:dy;
+ let lane=flanking?sideLane:dy;
+ let advanceFace=enemy.face;
+ if(openingBrawl()) {
+  const [top,bottom]=arenaDepth();
+  const split=enemy.y>hero.y?1:-1;
+  const edgeLane=Math.max(top,Math.min(bottom,hero.y+split*43));
+  if(enemy.style==='flanker') {
+   const front=dx*hero.face<0;
+   if(front&&Math.abs(dx)<195&&Math.abs(dy)>24) {
+    advanceFace=-hero.face;
+    lane=edgeLane-enemy.y;
+   } else if(front&&Math.abs(dx)<195) {
+    const escape=hero.y-top>bottom-hero.y?top:bottom;
+    lane=escape-enemy.y;
+   } else if(!front) lane=dy;
+  } else if(enemy.style==='guard'&&Math.abs(dx)>85&&Math.abs(dx)<180) {
+   lane=edgeLane-enemy.y;
+  }
+ }
  const spacing=style.dash?reach-22:58;
  const walkX=Math.abs(dx)>spacing;
  const walkY=Math.abs(lane)>8;
  const canGuard=(enemy.style==='guard'||enemy.braceTime>0)&&enemy.guardBroken<=0&&Math.abs(dx)<140&&Math.abs(dy)<38;
  enemy.action=canGuard?'guard':walkX||walkY?'walk':'idle';
- if(walkX) enemy.x+=enemy.face*style.speed*dt;
+ const oldX=enemy.x,oldY=enemy.y;
+ if(walkX||advanceFace!==enemy.face) enemy.x+=advanceFace*style.speed*(enemy.rusher?1.28:1)*dt;
  if(walkY) enemy.y+=Math.sign(lane)*style.laneSpeed*dt;
  const [minY,maxY]=arenaDepth();
  enemy.y=Math.max(minY,Math.min(maxY,enemy.y));
+ if(enemy.sectorEnd) [enemy.x,enemy.y]=slideAroundCover(oldX,oldY,enemy.x,enemy.y,minY,maxY);
  for(const other of enemies) {
   if(other===enemy||other.hp<=0||Math.abs(enemy.y-other.y)>20) continue;
   const gap=enemy.x-other.x;
@@ -2161,6 +2258,7 @@ function drawBattle() {
   }
   text(stop.label,x,y+21,12,C.lime,'center');
  }
+ const grabTarget=openingBrawl()?throwTarget():null;
  const objects=[{x:hero.x,y:hero.y,player:true},...enemies,...activeCover().map(c=>({...c,cover:true,x:c.left}))];
  objects.sort((a,b)=>(a.hp<=0?0:a.y+(a.player&&!isStealth()?20:0))-(b.hp<=0?0:b.y+(b.player&&!isStealth()?20:0)));
  for (const entity of objects) {
@@ -2171,7 +2269,11 @@ function drawBattle() {
    else drawWarehouseCover(entity,x);
    continue;
   }
-  if (entity.player) {drawHero(x,entity.y);continue}
+  if (entity.player) {
+   if(openingBrawl()) ellipse(x,entity.y+3,26,5,'#b4d8bc70');
+   drawHero(x,entity.y);
+   continue;
+  }
   if (entity.hp<=0) {drawFallen(entity,x);continue}
   if(entity.knockdown>0) {
    const age=knockdownDuration-entity.knockdown;
@@ -2185,6 +2287,7 @@ function drawBattle() {
    drawEnemy(entity,x,entity.y);
   }
   if (entity.hit>0) glow(x,entity.y-85,55,'#ffb27335');
+  if(entity===grabTarget) text(mobileControls?'PUNCH TO THROW':'J TO THROW',x,entity.y-195,12,C.lime,'center');
   if(entity.action==='guard') text(entity.braceTime>0?'BRACED':'GUARD',x,entity.y-172,12,'#c0d8ed','center');
   if(entity.attackPhase==='windup') {
    const style=enemyStyles[entity.style]||enemyStyles.bruiser;
@@ -2200,7 +2303,14 @@ function drawBattle() {
    text('COUNTER OPEN',x,entity.y-183,11,C.lime,'center');
   }
   if(entity.grinderBoss) {
-   if(entity.phase==='windup') text('! DODGE',x,entity.y-181,17,C.orange,'center');
+   if(entity.phase==='windup') {
+    const rush=entity.pattern==='rush';
+    const end=x+entity.face*(rush?222:141);
+    const depth=rush?34:24;
+    rect(Math.min(x,end),entity.lane-depth,Math.abs(end-x),depth*2,rush?'#ff71465c':'#ffb76742');
+    const ready=rush&&entity.phaseTime<=.26;
+    text(rush?(ready?'DODGE NOW':'RUSH'):'SWEEP',x,entity.y-181,17,ready?C.lime:C.orange,'center');
+   }
    if(entity.phase==='exposed') text('COUNTER NOW',x,entity.y-181,14,C.lime,'center');
   }
   if(entity.ranged&&(entity.aim>0||entity.burst>0)) {
