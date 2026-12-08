@@ -179,6 +179,7 @@ let checkpoint=readCheckpoint();
 const magazineSize=6;
 let ammo=magazineSize,reloadTime=0,shotTime=0,fireCooldown=0,fireBuffer=0,coverFeedback=0,tracers=[],projectiles=[];
 let alerted=false,raidAlarm=false,crouched=false,passcard=null,hasCard=false,hasAutomatic=false;
+let aimHold=0,lockedTarget=null;
 let scope=null,scopePointer=null;
 const dodgeLabel=()=>mobileControls?'DODGE':'SPACE';
 const counterLabel=()=>mobileControls?'PUNCH / KICK':'J / K';
@@ -383,19 +384,35 @@ function drawHero(x, y) {
   ctx.restore();
   return;
  }
- const firing=shotTime>0&&['idle','walk'].includes(hero.action);
- if(weaponPoses.naturalWidth&&(hero.action==='knife'||firing&&hasAutomatic)) {
-  const frame=hero.action==='knife'?0:1;
+ if(hero.action==='knife'&&weaponPoses.naturalWidth) {
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(hero.face,1);
-  ctx.drawImage(weaponPoses,frame*216,0,216,184,-82,-174,216,184);
+  ctx.drawImage(weaponPoses,0,0,216,184,-82,-174,216,184);
   ctx.restore();
   return;
  }
- if (firing && gunPoses.naturalWidth) {
-  drawGunPose(0,x,y,hero.face);
-  return;
+ if(weaponReady()&&(aimHold>0||reloadTime>0||keys.l)&&['idle','walk'].includes(hero.action)) {
+  const sheet=hasAutomatic?weaponPoses:gunPoses;
+  if(sheet.naturalWidth&&raidPoses.naturalWidth) {
+   const sx=hasAutomatic?216:0;
+   const moving=hero.action==='walk';
+   ctx.save();
+   ctx.translate(x,y);
+   ctx.scale(hero.face,1);
+   ellipse(0,3,31,8,'#08172266');
+   if(moving) {
+    const frame=currentHeroPose();
+    ctx.drawImage(raidPoses,frame%6*180,Math.floor(frame/6)*172+94,180,78,-78,-70,180,78);
+   } else ctx.drawImage(sheet,sx,103,216,81,-82,-71,216,81);
+   const recoil=shotTime/(hasAutomatic?.09:.14);
+   const dip=reloadTime>0?Math.sin(Math.PI*reloadTime/(hasAutomatic?1.10:.85)):0;
+   ctx.translate(0,-71);
+   ctx.rotate(dip*.21-recoil*.038);
+   ctx.drawImage(sheet,sx,0,216,106,-82-recoil*2,-103,216,106);
+   ctx.restore();
+   return;
+  }
  }
  ctx.save();
  ctx.translate(x, y);
@@ -667,7 +684,8 @@ function next() {
    sceneStartedAt=time;
    tone(320,.08,'sine',.025);
   }
- } else if (mode==='pause') togglePause();
+ } else if (mode==='play'&&isScoped()&&roofAlert&&!scope.done) startCutscene(roofClear);
+ else if (mode==='pause') togglePause();
  else if (mode==='win') beginIntro();
  else if (mode==='lost') retryMission();
 }
@@ -717,6 +735,8 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false,roofAl
  clearInputs();
  mission=chapter;
  workshopStep=0;
+ aimHold=0;
+ lockedTarget=null;
  Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,evadeCooldown:0,chain:0,chainTime:0,buffer:null,connected:false,dodgeTarget:null,dodgePerfect:false});
  hero.struck.clear();
  hero.knifeTarget=null;
@@ -925,7 +945,10 @@ function dodge() {
 }
 function reload() {
  if(mode!=='play') return;
- if(isScoped()) {scope.mag=4;scope.cool=Math.max(scope.cool,1);return}
+ if(isScoped()) {
+  if(scope.mag<4&&!scope.reload&&!scope.done) scope.reload=1;
+  return;
+ }
  if(!weaponReady()||ammo===magazine()||reloadTime>0) return;
  reloadTime=hasAutomatic?1.10:.85;
  tone(230,.08,'triangle',.035);
@@ -962,15 +985,17 @@ function slideAroundCover(oldX,oldY,x,y,minY,maxY) {
 }
 function gunTarget() {
  if(!weaponReady()) return;
- let target, closest=620;
- for (const enemy of enemies) {
+ const visible=(enemy,depth)=>{
   const distance=(enemy.x-hero.x)*hero.face;
-  if(enemy.hp>0&&distance>12&&distance<closest&&Math.abs(enemy.y-hero.y)<=25&&coverBetween(hero.x,enemy.x,hero.y)===undefined) {
-   target=enemy;
-   closest=distance;
-  }
+  return enemy.hp>0&&distance>12&&distance<620&&Math.abs(enemy.y-hero.y)<=depth&&
+   coverBetween(hero.x,enemy.x,hero.y)===undefined;
+ };
+ if(lockedTarget&&enemies.includes(lockedTarget)&&visible(lockedTarget,34)) return lockedTarget;
+ lockedTarget=null;
+ for(const enemy of enemies) {
+  if(visible(enemy,25)&&(!lockedTarget||Math.abs(enemy.x-hero.x)<Math.abs(lockedTarget.x-hero.x))) lockedTarget=enemy;
  }
- return target;
+ return lockedTarget;
 }
 function pressFire() {
  if(!weaponReady()&&!isScoped()) return;
@@ -984,22 +1009,30 @@ function shoot() {
  if(!weaponReady()||fireCooldown>0||reloadTime>0||hero.timer>0) return;
  if(ammo===0) {fireBuffer=0;reload();return}
  ammo--;
+ aimHold=.48;
  fireBuffer=0;
  shotTime=hasAutomatic?.09:.14;
  fireCooldown=hasAutomatic?.14:.26;
  const target=gunTarget();
  const stop=coverBetween(hero.x,hero.x+hero.face*620,hero.y);
  const endX=target?target.x-hero.face*14:stop??hero.x+hero.face*620;
- const startX=hero.x+hero.face*Math.min(67,Math.abs(endX-hero.x)*.75);
- tracers.push({startX,endX,y:hero.y-110,endY:hero.y-110,life:.085});
+ // Atlas muzzle positions, transformed with the first recoil pose around the waist.
+ const muzzleX=(hasAutomatic?162:156)-82-2;
+ const muzzleY=(hasAutomatic?53:42)-103;
+ const angle=-.038;
+ const startX=hero.x+hero.face*(muzzleX*Math.cos(angle)-muzzleY*Math.sin(angle));
+ const startY=hero.y-71+muzzleX*Math.sin(angle)+muzzleY*Math.cos(angle);
+ const endY=target?target.y-110:startY;
+ // At contact range the barrel can overlap the target. Show the flash and impact alone.
+ if((endX-startX)*hero.face>0) tracers.push({startX,endX,y:startY,endY,life:.085});
  tone(hasAutomatic?155:105,hasAutomatic?.065:.13,'square',hasAutomatic?.058:.076);
- hitParticles(startX,hero.y-110,'#ffdca2',hasAutomatic?3:5);
+ hitParticles(startX,startY,'#ffdca2',hasAutomatic?3:5);
  shake=Math.max(shake,hasAutomatic?1.5:3);
  if(target) {
   damageEnemy(target,hasAutomatic?19:34,hasAutomatic?6:14,endX,target.y-110);
   score+=100;
  } else if(stop!==undefined) {
-  hitParticles(stop,hero.y-110,'#ffe0a3',9);
+  hitParticles(stop,endY,'#ffe0a3',9);
   tone(425,.07,'triangle',.04);
  }
 }
@@ -1083,13 +1116,14 @@ function updateShooter(enemy,dt) {
  if(enemy.cool<=0&&Math.abs(dy)<=24&&Math.abs(dx)<=545) enemy.aim=enemy.automatic?.72:.66;
 }
 function updateShots(dt) {
+ aimHold=Math.max(0,aimHold-dt);
  shotTime=Math.max(0,shotTime-dt);
  fireCooldown=Math.max(0,fireCooldown-dt);
  fireBuffer=Math.max(0,fireBuffer-dt);
  coverFeedback=Math.max(0,coverFeedback-dt);
  if(reloadTime>0) {
   reloadTime=Math.max(0,reloadTime-dt);
-  if(reloadTime===0) ammo=magazine();
+  if(reloadTime===0) {ammo=magazine();aimHold=.4;tone(680,.045,'triangle',.05)}
  }
  for(const tracer of tracers) tracer.life-=dt;
  tracers=tracers.filter(tracer=>tracer.life>0);
@@ -1714,7 +1748,7 @@ roofRail(324,684,262,259,280,277,308,[[327,262],[368,262],[420,262],[492,261],[5
 roofRail(960,1220,173,173,189,189,211,[[960,173],[977,173],[997,173],[1037,173],[1077,173],[1117,173],[1158,173],[1198,173]]);
 roofRail(1280,1490,262,262,278,278,298,[[1303,262],[1357,262],[1411,262],[1467,262]]);
 function newScope() {
- return {x:410,y:269,mag:4,cool:0,shot:0,misses:0,done:0,elapsed:0,guards:scopePatrols.map(route=>({route}))};
+ return {x:410,y:269,mag:4,reload:0,cool:0,shot:0,misses:0,done:0,elapsed:0,guards:scopePatrols.map(route=>({route}))};
 }
 function roofPatrolPose(guard) {
  if(guard.stopped) return guard.stopped;
@@ -1738,6 +1772,10 @@ function panScope(dx,dy) {
 }
 function updateScope(dt) {
  scope.elapsed+=dt;
+ if(scope.reload>0) {
+  scope.reload=Math.max(0,scope.reload-dt);
+  if(scope.reload===0) {scope.mag=4;tone(680,.045,'triangle',.05)}
+ }
  const dx=moveX(),dy=moveY(),length=Math.hypot(dx,dy)||1;
  panScope(dx*295*dt/length,dy*185*dt/length);
  scope.cool=Math.max(0,scope.cool-dt);
@@ -1748,7 +1786,7 @@ function updateScope(dt) {
  }
 }
 function fireScope() {
- if(scope.cool>0||scope.done>0) return;
+ if(scope.reload>0||scope.cool>0||scope.done>0) return;
  if(scope.mag===0) {reload();return}
  scope.mag--;
  scope.cool=.52;
@@ -1767,9 +1805,9 @@ function fireScope() {
   if(scope.guards.every(guard=>guard.down)) scope.done=.83;
  } else {
   scope.misses++;
-  if(scope.misses>=3) {
+  if(scope.misses===3) {
    roofAlert=true;
-   scope.done=.85;
+
    tone(230,.20,'triangle',.06);
   }
  }
@@ -1876,11 +1914,15 @@ function drawScope() {
  ctx.beginPath();
  ctx.arc(cx,cy,radius+3,Math.PI*.09,Math.PI*.35);
  ctx.stroke();
+ if(roofAlert&&!scope.done&&mode==='play') {
+  rect(425,55,250,48,'#14212df0');
+  text(mobileControls?'ENTER THE YARD  ›':'ENTER  ·  LEAVE ROOF',550,85,16,C.lime,'center');
+ }
  const left=scope.guards.filter(guard=>!guard.down).length;
  text('BAY 3  /  WAREHOUSE ROOFLINE',38,43,16,'#f3e5ce');
  text('LOOKOUTS  '+left+' / 4',38,68,12,C.lime);
- text('AMMO  '+scope.mag+' / 4',1057,43,14,'#f3e5ce','right');
- text('MISSES  '+scope.misses+' / 3',1057,68,12,scope.misses?C.orange:'#afbdbe','right');
+ text(scope.reload>0?'RELOADING…':'AMMO  '+scope.mag+' / 4',1057,43,14,'#f3e5ce','right');
+ text(roofAlert?'YARD ALERTED':'MISSES  '+scope.misses+' / 3',1057,68,12,scope.misses?C.orange:'#afbdbe','right');
  const hint=mobileControls?'DRAG TO PAN  ·  TAP FIRE':'DRAG OR ARROWS TO PAN  ·  CLICK OR L TO FIRE  ·  R RELOAD';
  if(mode==='play') {
   if(scope.done>0) text(roofAlert?'YARD ALERTED':'ROOFLINE CLEAR',cx,mobileControls?31:563,13,C.lime,'center');
@@ -2127,10 +2169,11 @@ function drawBattle() {
  for(const round of projectiles) line(round.x-camera,round.y-110,round.x-camera-round.vx*.055,round.y-110,'#ff925c',4);
  const target=mode==='play'&&isArmed()?gunTarget():null;
  if(target) {
-  const x=target.x-camera,y=hero.y-110;
+  const x=target.x-camera,y=target.y-110;
   ctx.strokeStyle=fireCooldown>0||reloadTime>0?'#f3c69b85':'#fff2bb';
   ctx.lineWidth=2;
-  ctx.strokeRect(x-12,y-12,24,24);
+  line(x-9,y,x-5,y,ctx.strokeStyle,2);
+  line(x+5,y,x+9,y,ctx.strokeStyle,2);
  }
  for(const burst of impactBursts) {
   const x=burst.x-camera, y=burst.y;
@@ -2395,6 +2438,10 @@ canvas.addEventListener('pointerdown',e=>{
  if(mode==='title'||mode==='cutscene'){if(x>=0&&x<=W&&y>=0&&y<=H)next();return}
  if(mode==='pause'){if(y>428&&y<H)beginIntro();else if(y>380&&y<H)retryMission();else if(y>=0&&y<H)togglePause();return}
  if(mode==='win'||mode==='lost'){if(y>=0&&y<H)next();return}
+ if(isScoped()&&mode==='play'&&roofAlert&&!scope.done&&x>=425&&x<=675&&y>=55&&y<=103) {
+  startCutscene(roofClear);
+  return;
+ }
  if(isScoped()&&mode==='play'&&!(mobileControls&&activeTouchButtons().some(b=>containsPoint(b,p)))) {
   scopePointer={id:e.pointerId,point:p,moved:0};
   canvas.setPointerCapture(e.pointerId);
