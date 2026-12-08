@@ -5,6 +5,8 @@ let mode='title',previousMode='play',time=0,last=0,camera=0,shake=0,score=0,comb
 const hero={x:230,y:468,hp:100,face:1,action:'idle',timer:0,cool:0,inv:0,walkDistance:0,struck:new Set()};
 const backdrop=new Image();let backdropReady=false;backdrop.onload=()=>backdropReady=true;backdrop.src='assets/carpark-bmw.jpg';
 const enemySheet=new Image();let enemyReady=false;enemySheet.onload=()=>enemyReady=true;enemySheet.src='assets/enemy-sheet.png';
+const crewSheets={bruiser:new Image(),flanker:new Image(),guard:new Image()};
+for(const [style,sheet] of Object.entries(crewSheets)) sheet.src='assets/enemy-'+style+'.png';
 const heroPoses = new Image();
 heroPoses.src = 'assets/hero-poses.png';
 // Each atlas cell uses the same scale and foot anchor. Strike boxes use those same coordinates.
@@ -42,6 +44,8 @@ const grinderPose = new Image();
 grinderPose.src = 'assets/grinder-pose.png';
 const enemyFalls = new Image();
 enemyFalls.src = 'assets/enemy-falls-clean.png';
+const enemyCrewFalls=new Image();
+enemyCrewFalls.src='assets/enemy-falls-crew.png';
 const storyArt = new Image();
 storyArt.src = 'assets/wolverhampton-story.jpg';
 const wreckArt = new Image();
@@ -52,6 +56,8 @@ const raidPoses = new Image();
 raidPoses.src = 'assets/dave-raid-poses.png';
 const grinderFight = new Image();
 grinderFight.src = 'assets/grinder-fight.png';
+const grinderActionPoses = new Image();
+grinderActionPoses.src = 'assets/grinder-actions.png';
 const gunPoses = new Image();
 gunPoses.src = 'assets/raid-aim.png';
 const escapeStreet = new Image();
@@ -117,14 +123,14 @@ for(const run of Object.values(gunRuns)) {
  run.cover={quiet,alert:[...quiet,...shutters]};
 }
 const stockCover=[
- {left:260,right:390,y:481,frame:1,prop:3},
- {left:470,right:602,y:526,frame:0,prop:1},
+ {left:260,right:390,y:481,frame:1,prop:1},
+ {left:470,right:602,y:526,frame:0,prop:2},
  {left:731,right:854,y:458,frame:1,prop:3},
 ];
 const dispatchCover=[
  {left:287,right:421,y:530,frame:0,prop:1},
  {left:550,right:680,y:471,frame:1,prop:3},
- {left:770,right:880,y:533,frame:0,prop:1},
+ {left:770,right:880,y:533,frame:0,prop:0},
 ];
 const worksWaves = [
  {id:'scope', label:'WAREHOUSE ROOFLINE', gate:1000, positions:[]},
@@ -253,7 +259,20 @@ function drawGrinder(x,y) {
  glow(x-67,feet-8+bob,26,'#ffb24b33');
 }
 function drawFallen(enemy,x,age=enemy.dead) {
- const frame = age < .18 ? 0 : age < fallDuration ? 1 : 2;
+ const styleRows={bruiser:0,flanker:1,guard:2};
+ const row=styleRows[enemy.style];
+ const knockedDown=enemy.hp>0&&enemy.knockdown>0;
+ const frame=knockedDown?(enemy.knockdown<.25?3:age<.18?0:age<.275?1:2):age<.18?0:age<fallDuration?1:2;
+ if(row!==undefined&&enemyCrewFalls.naturalWidth) {
+  const cellWidth=enemyCrewFalls.width/4,cellHeight=enemyCrewFalls.height/3;
+  ctx.save();
+  ctx.translate(x,enemy.y);
+  ctx.scale(enemy.face,1);
+  ellipse(-27,3,frame===2?63:38,7,'#08172266');
+  ctx.drawImage(enemyCrewFalls,frame*cellWidth,row*cellHeight,cellWidth,cellHeight,-126,-160,216,168);
+  ctx.restore();
+  return;
+ }
  if (!enemyFalls.naturalWidth) {
   drawEnemy({...enemy,action:'hurt'},x,enemy.y);
   return;
@@ -270,13 +289,26 @@ function drawEnemy(enemy,x,y) {
   drawGrinder(x,y);
   return;
  }
- if (enemy.grinderBoss && grinderFight.naturalWidth && enemy.action!=='hurt') {
-  const pose=enemy.phase==='windup'?1:enemy.phase==='swing'?2:0;
+ if (enemy.grinderBoss && enemy.action!=='hurt') {
+  const pose=enemy.phase==='windup'?(enemy.pattern==='rush'?2:0):
+   enemy.phase==='swing'?(enemy.pattern==='rush'?3:1):
+   enemy.phase==='exposed'?4:null;
+  if(pose!==null&&grinderActionPoses.naturalWidth) {
+   ctx.save();
+   ctx.translate(x,y);
+   ctx.scale(enemy.face,1);
+   ellipse(0,3,31,8,'#08172266');
+   ctx.drawImage(grinderActionPoses,pose*264,0,264,182,-94,-171,264,182);
+   ctx.restore();
+   return;
+  }
+  if(!grinderFight.naturalWidth) return;
+  const fallbackPose=enemy.phase==='windup'?1:enemy.phase==='swing'?2:0;
   ctx.save();
   ctx.translate(x,y);
   ctx.scale(enemy.face,1);
   ellipse(0,3,31,8,'#08172266');
-  ctx.drawImage(grinderFight,pose*264,0,264,182,-94,-171,264,182);
+  ctx.drawImage(grinderFight,fallbackPose*264,0,264,182,-94,-171,264,182);
   ctx.restore();
   return;
  }
@@ -286,6 +318,23 @@ function drawEnemy(enemy,x,y) {
  }
  if(enemy.boss&&enemy.bossStage===1&&['tell','sequence','recoil'].includes(enemy.phase)&&gunPoses.naturalWidth) {
   drawGunPose(1,x,y,enemy.face);
+  return;
+ }
+ const crewSheet=crewSheets[enemy.style];
+ if(crewSheet?.naturalWidth) {
+  let frame=0;
+  if(enemy.action==='walk') frame=1+Math.floor(enemy.step/3)%2;
+  if(enemy.action==='guard') frame=3;
+  if(enemy.action==='windup') frame=4;
+  if(enemy.action==='punch') frame=5;
+  if(enemy.action==='hurt') frame=6;
+  const cellWidth=crewSheet.width/4,cellHeight=crewSheet.height/2;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(enemy.face,1);
+  ellipse(0,3,31,8,'#08172266');
+  ctx.drawImage(crewSheet,frame%4*cellWidth,Math.floor(frame/4)*cellHeight,cellWidth,cellHeight,-81,-166,162,170);
+  ctx.restore();
   return;
  }
  if (!enemyReady) {
@@ -406,9 +455,13 @@ function drawHero(x, y) {
     ctx.drawImage(raidPoses,frame%6*180,Math.floor(frame/6)*172+94,180,78,-78,-70,180,78);
    } else ctx.drawImage(sheet,sx,103,216,81,-82,-71,216,81);
    const recoil=shotTime/(hasAutomatic?.09:.14);
-   const dip=reloadTime>0?Math.sin(Math.PI*reloadTime/(hasAutomatic?1.10:.85)):0;
-   ctx.translate(0,-71);
-   ctx.rotate(dip*.21-recoil*.038);
+   const reloadDuration=hasAutomatic?1.10:.85;
+   const reloadProgress=reloadTime>0?1-reloadTime/reloadDuration:0;
+   const reloadDrop=reloadProgress<.18?reloadProgress/.18:
+    reloadProgress<.68?1:Math.max(0,(1-reloadProgress)/.32);
+   const reloadTilt=reloadTime>0?reloadDrop*.38:0;
+   ctx.translate(0,-71+reloadDrop*6);
+   ctx.rotate(reloadTilt-recoil*.038);
    ctx.drawImage(sheet,sx,0,216,106,-82-recoil*2,-103,216,106);
    ctx.restore();
    return;
@@ -498,6 +551,12 @@ function objective() {
  if (boss?.phase==='exposed') return counterLabel()+'  ·  COUNTER NOW';
  return bikeWrecked ? 'BAIT THE SWING, DODGE, THEN COUNTER' : 'GET TO THE MOTORBIKE';
 }
+function drawPlayHint(label,top,size,color) {
+ ctx.font='bold '+size+'px monospace';
+ const width=Math.ceil(ctx.measureText(label).width)+24;
+ rect((W-width)/2,top,width,size+11,'#0a1723e8');
+ text(label,W/2,top+size+3,size,color,'center');
+}
 function hud() {
  rect(24,22,231,66,'#0a1b26dc');
  rect(25,23,3,64,C.lime);
@@ -530,17 +589,14 @@ function hud() {
    text('CHECKPOINT SAVED',W/2,44,12,C.lime,'center');
   }
   const label=objective();
-  const width=label.length*8+20;
-  rect((W-width)/2,86,width,25,'#0a1b26b8');
-  text(label,W/2,103,13,C.lime,'center');
+  drawPlayHint(label,86,mobileControls?19:14,C.lime);
   if(isStealth()) {
    const hint=mobileControls?'CROUCH  ·  USE COVER  ·  KNIFE FROM BEHIND':'C  CROUCH  ·  USE COVER  ·  X  TAKEDOWN';
-   text(hint,W/2,129,12,'#dce9e5','center');
+   drawPlayHint(hint,mobileControls?119:115,mobileControls?17:12,'#dce9e5');
   }
   if(mission===1&&wave===1) {
-   const hint=mobileControls?'KICK BREAKS GUARD  ·  DODGE AS THE TELL FLASHES':'K BREAKS GUARD  ·  SPACE AS THE TELL FLASHES';
-   rect(W/2-220,114,440,21,'#0a1b268f');
-   text(hint,W/2,129,12,'#dce9e5','center');
+   const hint=mobileControls?'KICK BREAKS GUARD  ·  DODGE ON FLASH':'K BREAKS GUARD  ·  SPACE AS THE TELL FLASHES';
+   drawPlayHint(hint,mobileControls?119:115,mobileControls?17:12,'#dce9e5');
   }
  }
 }
@@ -1956,6 +2012,18 @@ function fireScope() {
   }
  }
 }
+let litLookoutArt;
+function roofLookoutInLight() {
+ if(!litLookoutArt) {
+  litLookoutArt=document.createElement('canvas');
+  litLookoutArt.width=lookoutArt.width;
+  litLookoutArt.height=lookoutArt.height;
+  const light=litLookoutArt.getContext('2d');
+  light.filter='brightness(1.32) contrast(1.04)';
+  light.drawImage(lookoutArt,0,0);
+ }
+ return litLookoutArt;
+}
 function drawRoofLookout(guard) {
  const pose=roofPatrolPose(guard);
  const {x,foot,height,face,walking,step}=pose;
@@ -1977,7 +2045,7 @@ function drawRoofLookout(guard) {
   } else {
    const frame=walking&&!guard.down?Math.floor(step/(height*.64)*6)%6:6;
    if(guard.down) ctx.rotate(-Math.PI*.5*(fall/.26)**1.45);
-   ctx.drawImage(lookoutArt,frame%3*144,Math.floor(frame/3)*176,144,176,-72,-167,144,176);
+   ctx.drawImage(guard.down?lookoutArt:roofLookoutInLight(),frame%3*144,Math.floor(frame/3)*176,144,176,-72,-167,144,176);
   }
  }
  ctx.restore();
@@ -2067,7 +2135,7 @@ function drawScope() {
  text('LOOKOUTS  '+left+' / 4',38,68,12,C.lime);
  text(scope.reload>0?'RELOADING…':'AMMO  '+scope.mag+' / 4',1057,43,14,'#f3e5ce','right');
  text(roofAlert?'YARD ALERTED':'MISSES  '+scope.misses+' / 3',1057,68,12,scope.misses?C.orange:'#afbdbe','right');
- const hint=mobileControls?'DRAG TO PAN  ·  TAP FIRE':'DRAG OR ARROWS TO PAN  ·  CLICK OR L TO FIRE  ·  R RELOAD';
+ const hint=mobileControls?'DRAG TO PAN  ·  TAP SHOOT':'DRAG OR ARROWS TO PAN  ·  CLICK OR L TO FIRE  ·  R RELOAD';
  if(mode==='play') {
   if(scope.done>0) text(roofAlert?'YARD ALERTED':'ROOFLINE CLEAR',cx,mobileControls?31:563,13,C.lime,'center');
   else if(mobileControls) text(hint,38,92,11,'#f2dfbc');
@@ -2135,10 +2203,10 @@ function drawTowpathBollards() {
 }
 // Tight sprite bounds exclude the transparent space above each prop.
 const coverSprites=[
- {sx:6,sy:28,w:188,h:112},
- {sx:206,sy:60,w:188,h:80,stack:true},
- {sx:7,sy:153,w:186,h:131},
- {sx:206,sy:201,w:188,h:83,stack:true}
+ {sx:28,sy:208,w:456,h:274},
+ {sx:540,sy:108,w:456,h:374},
+ {sx:28,sy:719,w:456,h:275},
+ {sx:540,sy:706,w:456,h:288},
 ];
 function drawWarehouseCover(cover,x) {
  if(!warehouseCoverArt.naturalWidth) return;
@@ -2147,16 +2215,17 @@ function drawWarehouseCover(cover,x) {
  const width=cover.right-cover.left;
  const height=width*sprite.h/sprite.w;
  const floor=cover.y+5;
+ ctx.save();
+ ctx.globalAlpha=.11;
+ ctx.translate(x,floor+2);
+ ctx.scale(width/sprite.w,.18);
+ ctx.translate(0,sprite.h);
+ ctx.scale(1,-1);
+ ctx.drawImage(warehouseCoverArt,sprite.sx,sprite.sy,sprite.w,sprite.h,0,0,sprite.w,sprite.h);
+ ctx.restore();
+ ellipse(x+width/2,floor+2,width*.44,4,'#07141d88');
  ctx.drawImage(warehouseCoverArt,sprite.sx,sprite.sy,sprite.w,sprite.h,
   x,floor-height,width,height);
- if(sprite.stack) {
-  // Seat the second load on the top surface, inset from the bottom corners.
-  const inset=3;
-  const upperWidth=width-2*inset;
-  const upperHeight=upperWidth*sprite.h/sprite.w;
-  ctx.drawImage(warehouseCoverArt,sprite.sx,sprite.sy,sprite.w,sprite.h,
-   x+inset,floor-height*.87-upperHeight,upperWidth,upperHeight);
- }
 }
 function drawGunRun() {
  const run=gunRun(),leg=gunLeg();
@@ -2220,6 +2289,11 @@ function drawBattle() {
   const room=worksRoom();
   if(gunRun()) drawGunRun();
   else drawRoom(room.panel??2);
+  const floorTone=ctx.createLinearGradient(0,407,0,585);
+  floorTone.addColorStop(0,'#13203200');
+  floorTone.addColorStop(.44,'#13203229');
+  floorTone.addColorStop(1,'#13203216');
+  rect(0,407,W,H-407,floorTone);
  } else street();
  if(mission===3&&wave===2) {
   drawMopedSprite(930,472,-1,0,.89);
@@ -2571,10 +2645,16 @@ function renderFrame(){
  if(mobileControls){
   ctx.setTransform(v.dpr,0,0,v.dpr,0,0);
   if(mode==='play')for(const b of activeTouchButtons()){
-   if(!drawTouchIcon(b.key,b.x,b.y,b.w,Boolean(keys[b.key]||b.key==='c'&&crouched||b.key==='x'&&quietKnifeTarget()))) {
-    ellipse(b.x+b.w/2,b.y+b.h/2,b.w*.46,b.h*.46,'#14202ebd');
-    text(b.label,b.x+b.w/2,b.y+b.h/2+4,b.key.startsWith('Arrow')?21:10,'#f1e6cb','center');
-   }
+   const arrow=b.key.startsWith('Arrow');
+   const pressed=Boolean(keys[b.key]||b.key==='c'&&crouched||b.key==='x'&&quietKnifeTarget());
+   const center=b.x+b.w/2;
+   const hasIcon=drawTouchIcon(b.key,b.x,b.y,b.w,pressed);
+   if(!hasIcon) ellipse(center,b.y+b.h/2,b.w*.46,b.h*.46,'#14202ebd');
+   if(!arrow) {
+    const width=b.label.length*6.3+8;
+    rect(center-width/2,b.y+b.h-15,width,13,'#0d1723dc');
+    text(b.label,center,b.y+b.h-5,10,'#fff4dc','center');
+   } else if(!hasIcon) text(b.label,center,b.y+b.h/2+5,21,'#f1e6cb','center');
   }
   for(const b of systemButtons){
    const label=b.label==='SOUND'?(sound?'ON':'OFF'):b.label==='PAUSE'&&mode==='pause'?'RESUME':b.label;
