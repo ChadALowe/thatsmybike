@@ -77,10 +77,11 @@ const carparkWaves = [
  {gate: 540, positions: [[470,451,'bruiser'],[560,499,'flanker'],[625,540,'guard']]},
  {gate: 1050, positions: [[940,462,'charger'],[1040,526,'flanker'],[1140,492,'bruiser']], mopeds: true},
  {gate: 1660, positions: [[1510,447,'guard'],[1590,494,'bruiser'],[1680,535,'charger'],[1740,480,'flanker']]},
+ {gate: 2100, positions: [[1825,458,'guard'],[1885,526,'bruiser'],[1960,474,'charger'],[2025,532,'flanker'],[2070,487,'guard']]},
  {gate: 2380, positions: [[grinderX,439]]},
 ];
 const towpathWaves = [
- {gate: 940, positions: [[540,464,'flanker'],[720,521,'bruiser']]},
+ {gate: 940, positions: [[500,464,'flanker'],[635,510,'bruiser'],[720,521,'flanker'],[852,478,'guard']]},
  {gate: 970, positions: [[835,490,'charger']], depth:[470,506]},
 ];
 const gunRuns={
@@ -88,22 +89,22 @@ const gunRuns={
   art:'assets/loading-yard-panorama.jpg',width:3060,door:{left:2601,right:3014,top:13,bottom:408},
   sections:[
    {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,prop:1}],
-    threats:[[690,478,'pistol']],alert:[[827,536,'pistol']]},
+    threats:[[690,478,'pistol'],[835,478,'flanker']],alert:[[827,536,'pistol']]},
    {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,prop:3},{left:1415,right:1545,y:464,prop:0}],
-    threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'flanker']]},
+    threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'flanker'],[1760,458,'guard']]},
    {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,prop:1},{left:2325,right:2455,y:526,prop:2}],
-    threats:[[2275,468,'pistol'],[2545,533,'automatic'],[2660,455,'charger']]},
+    threats:[[2275,468,'pistol'],[2410,526,'flanker'],[2545,533,'automatic'],[2660,455,'charger'],[2700,505,'guard']]},
   ],
  },
  armory:{
   art:'assets/locked-stores-panorama.jpg',width:3060,door:{left:2572,right:3022,top:0,bottom:409,split:true},
   sections:[
    {label:'SECURITY CAGE',start:155,gate:900,cover:[{left:425,right:559,y:532,prop:3}],
-    threats:[[680,508,'pistol'],[795,449,'charger']],alert:[[710,445,'automatic']],shutter:{left:361,right:446,y:492,shutter:true}},
+    threats:[[680,508,'pistol'],[795,449,'charger'],[855,528,'guard']],alert:[[710,445,'automatic']],shutter:{left:361,right:446,y:492,shutter:true}},
    {label:'PARTS AISLES',start:921,gate:1820,cover:[{left:1110,right:1258,y:458,prop:2},{left:1390,right:1565,y:512,prop:0}],
-    threats:[[1295,503,'automatic'],[1585,465,'pistol'],[1725,530,'flanker']]},
+    threats:[[1295,503,'automatic'],[1490,463,'guard'],[1585,465,'pistol'],[1725,530,'flanker']]},
    {label:'PUMP HALL GATE',start:1841,gate:2760,cover:[{left:2040,right:2190,y:529,prop:1},{left:2330,right:2498,y:464,prop:3}],
-    threats:[[2245,466,'guard'],[2470,528,'automatic'],[2650,461,'automatic']]},
+    threats:[[2245,466,'guard'],[2470,528,'automatic'],[2580,520,'charger'],[2650,461,'automatic']]},
   ],
  },
 };
@@ -671,7 +672,7 @@ function spawnWave() {
  positions.forEach(([x,y,role],i)=>{
   const style=boss?'leader':role||'bruiser';
   const ranged=plan.ranged?.includes(i)||raidAlarm&&plan.id==='dispatch'&&i===2;
-  const hp=boss?300:grinder?114:rider?115:ranged?68:enemyStyles[style].hp;
+  const hp=boss?390:grinder?174:rider?150:ranged?68:enemyStyles[style].hp;
   enemies.push({x,y,hp,maxHp:hp,grinder,boss,rider,ranged,style,automatic:plan.automatic&&ranged,
    phase:'stalk',bossStage:0,phaseTime:0,
    patrol:plan.stealth?(plan.routes[i]||[Math.max(238,x-85),Math.min(973,x+92)]):null,
@@ -1194,7 +1195,7 @@ function update(dt) {
   hero.action=distance?'walk':'idle';
   hero.walkDistance=distance?(hero.walkDistance+distance)%strideLength:0;
  }
- const scrollLimit=mission===1?1660:gunRun()?gunRun().width-W:0;
+ const scrollLimit=mission===1?1900:gunRun()?gunRun().width-W:0;
  const targetCamera=Math.max(0,Math.min(scrollLimit,hero.x-380));
  camera += (targetCamera-camera)*Math.min(1,dt*5);
  if (mission===1 && wave===carparkWaves.length && !bikeWrecked && hero.x>=grinderX-225) {
@@ -1568,7 +1569,8 @@ function updateSteam(enemy,dt) {
 }
 const leaderNames=['01  SWEEP','02  AUTOMATIC BURSTS','03  DOUBLE CHARGE'];
 function updateLeader(enemy,dt) {
- const nextStage=enemy.hp<=100?2:enemy.hp<=200?1:0;
+ const phaseStep=enemy.maxHp/3;
+ const nextStage=enemy.hp<=phaseStep?2:enemy.hp<=phaseStep*2?1:0;
  if(nextStage>enemy.bossStage) {
   enemy.bossStage=nextStage;
   enemy.steamClock=0;
