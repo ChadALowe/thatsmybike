@@ -10,7 +10,7 @@ Enter or tap Start Game on the title screen to open the four illustrated shots t
 
 Play as Dave in Wolverhampton. The opening shows how he and his old RAF mate Mick rebuilt the BMW, and the epilogue brings them back to the wreck at dawn. Fight through ten Black Wolves and the grinder boss. Dave takes the canal steps on foot while the moped rider has to go round by the road. Bollards force the rider to dismount at the railway bridge. Dodge back under the railway bridge, counter his rush, and walk over the fallen rider’s key to pick it up. The tag reads **Bay 3**.
 
-The raid opens with four rooftop lookouts. Drag or use the arrows to pan the scope. Click or press **L** to fire and **R** to reload, or tap the mobile fire and reload buttons. Three misses raise the alarm and restart the rooftop checkpoint.
+The raid opens with four lookouts patrolling the warehouse catwalks and lower roof. Drag or use the arrows to pan the scope. Click or press **L** to fire and **R** to reload, or tap the mobile fire and reload buttons. Three misses raise the alarm and restart the rooftop checkpoint.
 
 The loading yard has a pistol shootout with cover, then the workshop forces a close fight. Dave enters receiving and dispatch crouched. Press **C** to change stance. Crates block guard vision, and the suspicion meter gives you time to duck out of sight before a guard raises the alarm. Get close behind a guard and press **X** when **TAKEDOWN** appears to take them down quietly. Pick up the marked guard’s pass in dispatch and head for the exit. If spotted, clear the room to get out. The alarm carries forward into dispatch and the stores: a shutter blocks the lower aisle and more Wolves join the fight. A quiet route lets Dave overhear the crew at the dispatch door.
 

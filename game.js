@@ -119,6 +119,8 @@ const warehouseControls=new Image();
 warehouseControls.src='assets/warehouse-controls.png';
 const roofArt=new Image();
 roofArt.src='assets/warehouse-roof.jpg';
+const lookoutArt=new Image();
+lookoutArt.src='assets/roof-lookout-walk.png';
 const memoryArt=new Image();
 memoryArt.src='assets/dave-and-mick.jpg';
 const raidShutter={left:690,right:785,y:520,shutter:true};
@@ -1482,19 +1484,57 @@ function drawLeaderTell(enemy,x) {
  if(enemy.phase==='open') text('COUNTER NOW',x,enemy.y-182,16,C.lime,'center');
  if(enemy.phase==='transition') text('CHANGING STANCE',x,enemy.y-182,14,C.orange,'center');
 }
-const scopeZoom=1.53,roofW=1500,roofH=500;
-function newScope() {
- return {x:360,y:273,mag:4,cool:0,shot:0,misses:0,done:0,elapsed:0,guards:[
-  {x:317,foot:311},{x:685,foot:309},{x:1075,foot:217},{x:1370,foot:307},
- ]};
+const scopeZoom=1.62,roofW=1500,roofH=500;
+const scopeRadius=242;
+let roofPeripheral=null;
+const scopePatrols=[
+ // Endpoints sit on the deck behind the rail, measured in the rooftop artwork.
+ {left:[334,299],right:[663,296],height:64,speed:42,offset:1.7},
+ {left:[552,441],right:[765,438],height:72,speed:39,offset:4.4},
+ {left:[974,205],right:[1198,204],height:54,speed:34,offset:.9},
+ {left:[1307,296],right:[1448,296],height:63,speed:37,offset:5.2},
+];
+const roofRailMask=new Path2D();
+function roofRail(left,right,top,endTop,mid,endMid,deck,posts) {
+ for(const [y,endY] of [[top,endTop],[mid,endMid]]) {
+  roofRailMask.moveTo(left,y);
+  roofRailMask.lineTo(right,endY);
+  roofRailMask.lineTo(right,endY+3);
+  roofRailMask.lineTo(left,y+3);
+  roofRailMask.closePath();
+ }
+ for(const [x,y] of posts) roofRailMask.rect(x-2,y,4,deck-y);
 }
-function roofTarget(guard,index) {
- return {x:guard.x+Math.sin(scope.elapsed*(.78+index*.11)+index)*38,y:guard.foot-27};
+roofRail(324,684,262,259,280,277,308,[[327,262],[368,262],[420,262],[492,261],[543,261],[590,260],[641,260]]);
+roofRail(960,1220,173,173,189,189,211,[[960,173],[977,173],[997,173],[1037,173],[1077,173],[1117,173],[1158,173],[1198,173]]);
+roofRail(1280,1490,262,262,278,278,298,[[1303,262],[1357,262],[1411,262],[1467,262]]);
+function newScope() {
+ return {x:410,y:269,mag:4,cool:0,shot:0,misses:0,done:0,elapsed:0,guards:scopePatrols.map(route=>({route}))};
+}
+function roofPatrolPose(guard) {
+ if(guard.stopped) return guard.stopped;
+ const {left,right,height,speed,offset}=guard.route;
+ const distance=right[0]-left[0],walkTime=distance/speed,pause=.8;
+ const t=(scope.elapsed+offset)%(2*(walkTime+pause));
+ const returning=t>=walkTime+pause;
+ const legTime=t%(walkTime+pause);
+ const traveled=Math.min(distance,legTime*speed);
+ const progress=(returning?distance-traveled:traveled)/distance;
+ return {x:left[0]+distance*progress,foot:left[1]+(right[1]-left[1])*progress,height,
+  face:returning?-1:1,walking:legTime<walkTime,step:traveled};
+}
+function roofTarget(guard) {
+ const {x,foot,height}=roofPatrolPose(guard);
+ return {x,y:foot-height*.55};
+}
+function panScope(dx,dy) {
+ scope.x=Math.max(151,Math.min(roofW-86,scope.x+dx));
+ scope.y=Math.max(129,Math.min(roofH-75,scope.y+dy));
 }
 function updateScope(dt) {
  scope.elapsed+=dt;
- scope.x=Math.max(120,Math.min(roofW-70,scope.x+moveX()*295*dt));
- scope.y=Math.max(105,Math.min(roofH-90,scope.y+moveY()*185*dt));
+ const dx=moveX(),dy=moveY(),length=Math.hypot(dx,dy)||1;
+ panScope(dx*295*dt/length,dy*185*dt/length);
  scope.cool=Math.max(0,scope.cool-dt);
  scope.shot=Math.max(0,scope.shot-dt);
  if(scope.done>0) {
@@ -1507,58 +1547,137 @@ function fireScope() {
  if(scope.mag===0) {reload();return}
  scope.mag--;
  scope.cool=.52;
- scope.shot=.12;
+ scope.shot=.16;
  tone(100,.16,'square',.065);
- const hit=scope.guards.find((guard,i)=>{
-  const p=roofTarget(guard,i);
-  return !guard.down&&Math.abs(scope.x-p.x)<21&&Math.abs(scope.y-p.y)<30;
+ const hit=scope.guards.find(guard=>{
+  if(guard.down) return false;
+  const p=roofTarget(guard),height=guard.route.height;
+  return Math.abs(scope.x-p.x)<height*.29&&Math.abs(scope.y-p.y)<height*.44;
  });
  if(hit) {
+  hit.stopped=roofPatrolPose(hit);
   hit.down=true;
+  hit.downAt=scope.elapsed;
   score+=250;
-  if(scope.guards.every(guard=>guard.down)) scope.done=.72;
+  if(scope.guards.every(guard=>guard.down)) scope.done=.83;
  } else {
   scope.misses++;
   if(scope.misses>=3) endGame(false);
  }
 }
+function drawRoofLookout(guard) {
+ const pose=roofPatrolPose(guard);
+ const {x,foot,height,face,walking,step}=pose;
+ const fall=guard.down?scope.elapsed-guard.downAt:0;
+ const resting=guard.down&&fall>=.26;
+ ctx.save();
+ ctx.translate(x,foot);
+ ellipse(resting?-face*height*.4:0,1,resting?height*.52:height*.30,height*.054,'#080e16bb');
+ if(!lookoutArt.naturalWidth) {
+  const scale=height/158;
+  ctx.scale(scale,scale);
+  if(guard.down) drawFallen({face,dead:fall,y:0},0);
+  else drawEnemy({face,action:walking?'walk':'idle',step:step*.47},0,0);
+ } else {
+  const scale=height/154;
+  ctx.scale(face*scale,scale);
+  if(resting) {
+   ctx.drawImage(lookoutArt,144,352,288,176,-164,-167,288,176);
+  } else {
+   const frame=walking&&!guard.down?Math.floor(step/(height*.64)*6)%6:6;
+   if(guard.down) ctx.rotate(-Math.PI*.5*(fall/.26)**1.45);
+   ctx.drawImage(lookoutArt,frame%3*144,Math.floor(frame/3)*176,144,176,-72,-167,144,176);
+  }
+ }
+ ctx.restore();
+}
+function drawRoofScene() {
+ if(roofArt.naturalWidth) {
+  ctx.drawImage(roofArt,0,0,roofW,roofH);
+  // Fade below the parapet when the lens points at the lower roof.
+  const shadow=ctx.createLinearGradient(0,roofH-55,0,roofH);
+  shadow.addColorStop(0,'#0b132000');
+  shadow.addColorStop(1,'#0b1320');
+  rect(0,roofH-55,roofW,55,shadow);
+ }
+ for(const guard of scope.guards) drawRoofLookout(guard);
+ if(roofArt.naturalWidth) {
+  ctx.save();
+  ctx.clip(roofRailMask);
+  ctx.drawImage(roofArt,0,0,roofW,roofH);
+  ctx.restore();
+ }
+ for(let i=0;i<100;i++) {
+  const x=((i*83-scope.elapsed*(21+i%11))%roofW+roofW)%roofW;
+  const y=(i*113+scope.elapsed*(168+i%17*4))%590;
+  line(x,y,x-3,y+13+i%6,i%5===0?'#c4d9ef60':'#93b4d02d',.8);
+ }
+}
 function drawScope() {
- rect(0,0,W,H,'#060b13');
- const radius=251;
+ const cx=W/2,cy=H/2,radius=scopeRadius;
+ rect(0,0,W,H,'#080f19');
+ if(roofArt.naturalWidth) {
+  if(!roofPeripheral) {
+   roofPeripheral=document.createElement('canvas');
+   roofPeripheral.width=W/2;
+   roofPeripheral.height=H/2;
+   const blur=roofPeripheral.getContext('2d');
+   blur.filter='blur(6px)';
+   blur.globalAlpha=.36;
+   blur.drawImage(roofArt,-11,-12,W/2+22,H/2+24);
+  }
+  ctx.drawImage(roofPeripheral,0,0,W,H);
+ }
+ const outside=ctx.createRadialGradient(cx,cy,radius-10,cx,cy,W*.58);
+ outside.addColorStop(0,'#070d1460');
+ outside.addColorStop(1,'#070d14f4');
+ rect(0,0,W,H,outside);
+ ellipse(cx,cy,radius+18,radius+18,'#090d12');
+ ellipse(cx,cy,radius+11,radius+11,'#2d363d');
+ ellipse(cx,cy,radius+7,radius+7,'#111921');
  ctx.save();
  ctx.beginPath();
- ctx.arc(W/2,H/2,radius,0,Math.PI*2);
+ ctx.arc(cx,cy,radius,0,Math.PI*2);
  ctx.clip();
- ctx.translate(W/2-scope.x*scopeZoom,H/2-scope.y*scopeZoom+(scope.shot>0?5:0));
+ rect(cx-radius,cy-radius,2*radius,2*radius,'#0b1320');
+ const recoil=scope.shot/.16;
+ ctx.translate(cx-scope.x*scopeZoom,cy-scope.y*scopeZoom+recoil*recoil*13);
  ctx.scale(scopeZoom,scopeZoom);
- if(roofArt.naturalWidth) ctx.drawImage(roofArt,0,0,roofW,roofH);
- else rect(0,0,roofW,roofH,'#273749');
- scope.guards.forEach((guard,i)=>{
-  const p=roofTarget(guard,i);
-  ctx.save();
-  ctx.translate(p.x,guard.foot);
-  ctx.scale(.34,.34);
-  if(guard.down) drawFallen({face:1,dead:1.3,y:0},0);
-  else drawEnemy({face:Math.cos(scope.elapsed+i)>=0?1:-1,action:'idle'},0,0);
-  ctx.restore();
- });
+ drawRoofScene();
  ctx.restore();
- const shade=ctx.createRadialGradient(W/2,H/2,165,W/2,H/2,radius);
- shade.addColorStop(0,'#06111b00');
- shade.addColorStop(1,'#06111bbd');
- ellipse(W/2,H/2,radius,radius,shade);
- ctx.strokeStyle='#75858c';ctx.lineWidth=3;ctx.beginPath();ctx.arc(W/2,H/2,radius,0,Math.PI*2);ctx.stroke();
- line(W/2-radius,H/2,W/2-11,H/2,'#101c26',2);
- line(W/2+11,H/2,W/2+radius,H/2,'#101c26',2);
- line(W/2,H/2-radius,W/2,H/2-11,'#101c26',2);
- line(W/2,H/2+11,W/2,H/2+radius,'#101c26',2);
- ellipse(W/2,H/2,2.5,2.5,scope.shot>0?'#ffe2ab':'#fb8d6a');
+ const glass=ctx.createRadialGradient(cx,cy,118,cx,cy,radius);
+ glass.addColorStop(0,'#07202a00');
+ glass.addColorStop(.72,'#081c3440');
+ glass.addColorStop(1,'#080e1ce0');
+ ellipse(cx,cy,radius,radius,glass);
+ if(scope.shot>.11) ellipse(cx,cy,radius,radius,'#f5d39816');
+ for(const direction of [-1,1]) {
+  for(const [dx,dy] of [[direction,0],[0,direction]]) {
+   line(cx+dx*15,cy+dy*15,cx+dx*151,cy+dy*151,'#dde3d68f',1);
+   line(cx+dx*151,cy+dy*151,cx+dx*(radius-5),cy+dy*(radius-5),'#111c25dd',2);
+  }
+ }
+ ellipse(cx,cy,2,2,'#ffba8c');
+ ctx.strokeStyle='#a5b5bf80';
+ ctx.lineWidth=1.5;
+ ctx.beginPath();
+ ctx.arc(cx,cy,radius+3,Math.PI*1.14,Math.PI*1.73);
+ ctx.stroke();
+ ctx.strokeStyle='#788c9860';
+ ctx.beginPath();
+ ctx.arc(cx,cy,radius+3,Math.PI*.09,Math.PI*.35);
+ ctx.stroke();
  const left=scope.guards.filter(guard=>!guard.down).length;
- text('WAREHOUSE ROOFLINE',38,39,16,'#f3e5ce');
- text('LOOKOUTS  '+left+' / 4',38,62,12,C.lime);
- text('AMMO  '+scope.mag+' / 4',1057,39,14,'#f3e5ce','right');
- text('MISSES  '+scope.misses+' / 3',1057,62,12,scope.misses?C.orange:'#afbdbe','right');
- if(mode==='play') text(scope.done>0?'ROOF CLEAR':mobileControls?'DRAG TO PAN  ·  TAP FIRE':'DRAG OR ARROWS TO PAN  ·  CLICK OR L TO FIRE  ·  R RELOAD',W/2,576,13,'#f2dfbc','center');
+ text('BAY 3  /  WAREHOUSE ROOFLINE',38,43,16,'#f3e5ce');
+ text('LOOKOUTS  '+left+' / 4',38,68,12,C.lime);
+ text('AMMO  '+scope.mag+' / 4',1057,43,14,'#f3e5ce','right');
+ text('MISSES  '+scope.misses+' / 3',1057,68,12,scope.misses?C.orange:'#afbdbe','right');
+ const hint=mobileControls?'DRAG TO PAN  ·  TAP FIRE':'DRAG OR ARROWS TO PAN  ·  CLICK OR L TO FIRE  ·  R RELOAD';
+ if(mode==='play') {
+  if(scope.done>0) text('ROOFLINE CLEAR',cx,mobileControls?31:563,13,C.lime,'center');
+  else if(mobileControls) text(hint,38,92,11,'#f2dfbc');
+  else text(hint,cx,563,13,'#f2dfbc','center');
+ }
 }
 function showStoryPanel(panel) {
  if (panel===0&&wreckArt.naturalWidth) {
@@ -1976,8 +2095,7 @@ canvas.addEventListener('pointermove',e=>{
  if(scopePointer?.id===e.pointerId&&mode==='play'&&isScoped()) {
   const p=pointerPosition(e);
   const dx=p.x-scopePointer.point.x,dy=p.y-scopePointer.point.y;
-  scope.x-=dx/viewport.scale/scopeZoom;
-  scope.y-=dy/viewport.scale/scopeZoom;
+  panScope(-dx/viewport.scale/scopeZoom,-dy/viewport.scale/scopeZoom);
   scopePointer.point=p;
   scopePointer.moved+=Math.hypot(dx,dy);
  } else if(canvas.hasPointerCapture(e.pointerId)&&mode==='play') holdButton(e,pointerPosition(e));
