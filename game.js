@@ -168,6 +168,12 @@ const checkpoints={
  dawn:{chapter:2,wave:worksWaves.length,label:'The morning after'},
 };
 let mission=1,defeated=0,bikeWrecked=false,towpathKey=null,checkpointNotice=0;
+const workshopStops=[
+ {x:790,y:460,label:'FRAME REGISTER',objective:'FIND THE REGISTER OF STOLEN FRAMES'},
+ {x:305,y:519,label:'VAN MANIFEST',objective:'MATCH THE FRAME NUMBERS TO THE VAN MANIFEST'},
+ {x:945,y:486,label:'RECEIVING',objective:'TAKE THE RECORDS TO THE RECEIVING DOOR'}
+];
+let workshopStep=0;
 let gunSection=0,roofAlert=false,gunExitTime=0;
 let checkpoint=readCheckpoint();
 const magazineSize=6;
@@ -444,7 +450,10 @@ function clearCheckpoint() {
 function objective() {
  if(mission===2) {
   const room=worksRoom();
-  if(room.id==='workshop') return 'CLEAR THE WORKSHOP  ·  HAND-TO-HAND';
+  if(room.id==='workshop') {
+   if(workshopStep===2&&enemies.some(e=>e.hp>0)) return 'THE CREW HAS BLOCKED THE EXIT';
+   return workshopStops[workshopStep].objective;
+  }
   if(room.id==='leader') {
    const leader=enemies.find(e=>e.boss&&e.hp>0);
    if(leader?.phase==='open') return 'COUNTER NOW  ·  THE LEADER IS OPEN';
@@ -578,7 +587,7 @@ const aftermath = {
 const workshopDoor={
  lines:[
   ['20:47 · BAY 3','Dave hits the shutter switch. The leader cuts the power mid-open and Dave loses his pistol sliding underneath.'],
-  ['DAVE','They’ve left the workshop door open. I’m going through.'],
+  ['DAVE','If they stripped bikes here, they kept records. I want those frame numbers.'],
  ],
  room:2,button:'ENTER THE WORKSHOP',end:()=>enterCheckpoint('workshop'),
 };
@@ -664,6 +673,9 @@ function next() {
 }
 function spawnWave() {
  const plan=missionWaves()[wave++];
+ spawnCrew(plan);
+}
+function spawnCrew(plan) {
  const grinder=mission===1&&wave===carparkWaves.length;
  const boss=plan.id==='leader';
  const rider=mission===3&&wave===2;
@@ -704,6 +716,7 @@ function startGunSection(index,resuming=false) {
 function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false,roofAlertAtEntry=false,section=0) {
  clearInputs();
  mission=chapter;
+ workshopStep=0;
  Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,evadeCooldown:0,chain:0,chainTime:0,buffer:null,connected:false,dodgeTarget:null,dodgePerfect:false});
  hero.struck.clear();
  hero.knifeTarget=null;
@@ -1229,7 +1242,21 @@ function update(dt) {
   startCutscene(roomExit[worksRoom().id]);
   return;
  }
- if(leg) {
+ if(worksRoom()?.id==='workshop') {
+  const stop=workshopStops[workshopStep];
+  if(Math.abs(hero.x-stop.x)<40&&Math.abs(hero.y-stop.y)<22) {
+   if(workshopStep<2) {
+    score+=250;
+    floaters.push({x:stop.x,y:stop.y-70,text:'RECORD FOUND',life:1,color:C.lime});
+    workshopStep++;
+    tone(470,.15,'triangle',.05);
+    if(workshopStep===2) spawnCrew({positions:[[945,458,'guard'],[990,518,'charger']]});
+   } else if(enemies.every(e=>e.hp<=0&&e.dead>=fallDuration)) {
+    startCutscene(receiving);
+    return;
+   }
+  }
+ } else if(leg) {
   advanceGunRun(dt);
  } else if(towpathKey) {
   if(Math.abs(hero.x-towpathKey.x)<35&&Math.abs(hero.y-towpathKey.y)<26) {
@@ -2017,6 +2044,17 @@ function drawBattle() {
   drawChapterProp(1,x-28,457,56,30);
  }
  if (mission===1 && wave<carparkWaves.length && grinderX-camera<W+90) drawGrinder(grinderX-camera,439);
+ if(worksRoom()?.id==='workshop') {
+  const stop=workshopStops[workshopStep];
+  const x=stop.x-camera,y=stop.y;
+  ellipse(x,y,30,8,'#d1f66b60');
+  if(workshopStep<2) {
+   rect(x-10,y-15,20,14,'#87674a');
+   rect(x-8,y-17,16,13,'#e6ddba');
+   for(let i=0;i<3;i++) rect(x-5,y-14+i*3,9,1,'#525452');
+  }
+  text(stop.label,x,y+21,12,C.lime,'center');
+ }
  const objects=[{x:hero.x,y:hero.y,player:true},...enemies,...activeCover().map(c=>({...c,cover:true,x:c.left}))];
  objects.sort((a,b)=>(a.hp<=0?0:a.y+(a.player&&!isStealth()?20:0))-(b.hp<=0?0:b.y+(b.player&&!isStealth()?20:0)));
  for (const entity of objects) {
