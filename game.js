@@ -87,22 +87,22 @@ const gunRuns={
  yard:{
   art:'assets/loading-yard-panorama.jpg',width:3060,door:{left:2601,right:3014,top:13,bottom:408},
   sections:[
-   {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,frame:0}],
+   {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,prop:1}],
     threats:[[690,478,'pistol']],alert:[[827,536,'pistol']]},
-   {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,frame:1},{left:1415,right:1545,y:464,frame:0}],
+   {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,prop:3},{left:1415,right:1545,y:464,prop:0}],
     threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'flanker']]},
-   {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,frame:0},{left:2325,right:2455,y:526,frame:1}],
+   {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,prop:1},{left:2325,right:2455,y:526,prop:2}],
     threats:[[2275,468,'pistol'],[2545,533,'automatic'],[2660,455,'charger']]},
   ],
  },
  armory:{
   art:'assets/locked-stores-panorama.jpg',width:3060,door:{left:2572,right:3022,top:0,bottom:409,split:true},
   sections:[
-   {label:'SECURITY CAGE',start:155,gate:900,cover:[{left:425,right:559,y:532,frame:1}],
+   {label:'SECURITY CAGE',start:155,gate:900,cover:[{left:425,right:559,y:532,prop:3}],
     threats:[[680,508,'pistol'],[795,449,'charger']],alert:[[710,445,'automatic']],shutter:{left:361,right:446,y:492,shutter:true}},
-   {label:'PARTS AISLES',start:921,gate:1820,cover:[{left:1110,right:1258,y:458,frame:1},{left:1390,right:1565,y:512,frame:0}],
+   {label:'PARTS AISLES',start:921,gate:1820,cover:[{left:1110,right:1258,y:458,prop:2},{left:1390,right:1565,y:512,prop:0}],
     threats:[[1295,503,'automatic'],[1585,465,'pistol'],[1725,530,'flanker']]},
-   {label:'PUMP HALL GATE',start:1841,gate:2760,cover:[{left:2040,right:2190,y:529,frame:1},{left:2330,right:2498,y:464,frame:0}],
+   {label:'PUMP HALL GATE',start:1841,gate:2760,cover:[{left:2040,right:2190,y:529,prop:1},{left:2330,right:2498,y:464,prop:3}],
     threats:[[2245,466,'guard'],[2470,528,'automatic'],[2650,461,'automatic']]},
   ],
  },
@@ -116,14 +116,14 @@ for(const run of Object.values(gunRuns)) {
  run.cover={quiet,alert:[...quiet,...shutters]};
 }
 const stockCover=[
- {left:260,right:390,y:481,frame:1},
- {left:470,right:602,y:526,frame:0},
- {left:731,right:854,y:458,frame:1},
+ {left:260,right:390,y:481,frame:1,prop:3},
+ {left:470,right:602,y:526,frame:0,prop:1},
+ {left:731,right:854,y:458,frame:1,prop:3},
 ];
 const dispatchCover=[
- {left:287,right:421,y:530,frame:0},
- {left:550,right:680,y:471,frame:1},
- {left:770,right:880,y:533,frame:0},
+ {left:287,right:421,y:530,frame:0,prop:1},
+ {left:550,right:680,y:471,frame:1,prop:3},
+ {left:770,right:880,y:533,frame:0,prop:1},
 ];
 const worksWaves = [
  {id:'scope', label:'WAREHOUSE ROOFLINE', gate:1000, positions:[]},
@@ -136,12 +136,14 @@ const worksWaves = [
   positions:[[425,460],[608,516],[795,477],[935,515]],
   routes:[[367,515],[481,645],[723,845],[898,976]]},
  {id:'armory', label:'LOCKED STORES', panel:6, gate:2760, armed:true, automatic:true, positions:[]},
- {id:'leader', label:'THE PUMP HALL', panel:7, gate:1015, positions:[[930,480]], cover:[{left:454,right:592,y:512,frame:1}]},
+ {id:'leader', label:'THE PUMP HALL', panel:7, gate:1015, positions:[[930,480]], cover:[{left:454,right:592,y:512,frame:1,prop:0}]},
 ];
 const warehouseArt=new Image();
 warehouseArt.src='assets/warehouse-rooms.jpg';
 const weaponPoses=new Image();
 weaponPoses.src='assets/raid-secondary.png';
+const warehouseCoverArt=new Image();
+warehouseCoverArt.src='assets/warehouse-cover-atlas.png';
 const warehouseControls=new Image();
 warehouseControls.src='assets/warehouse-controls.png';
 const roofArt=new Image();
@@ -505,7 +507,7 @@ function hud() {
   rect((W-width)/2,86,width,25,'#0a1b26b8');
   text(label,W/2,103,13,C.lime,'center');
   if(isStealth()) {
-   const hint=mobileControls?'CROUCH  ·  HIDE BEHIND CRATES  ·  KNIFE FROM BEHIND':'C  CROUCH  ·  HIDE BEHIND CRATES  ·  X  TAKEDOWN';
+   const hint=mobileControls?'CROUCH  ·  USE COVER  ·  KNIFE FROM BEHIND':'C  CROUCH  ·  USE COVER  ·  X  TAKEDOWN';
    text(hint,W/2,129,12,'#dce9e5','center');
   }
   if(mission===1&&wave===1) {
@@ -587,7 +589,7 @@ const roofClear={
  art:[3],button:'ENTER THE LOADING YARD',end:()=>enterCheckpoint('yard'),
 };
 const receiving={
- lines:[['20:51 · RECEIVING','Dave crouches at the first crate. Cross when the guards turn away. Stay low and use cover to break their line of sight.']],
+ lines:[['20:51 · RECEIVING','Dave crouches by the parts rack. Wait for the guards to turn, then cross between cover and keep out of sight.']],
  room:4,button:'ENTER RECEIVING',end:()=>enterCheckpoint('stock'),
 };
 const dispatch={
@@ -1870,6 +1872,14 @@ function drawTowpathBollards() {
   ellipse(x,y-43,4.5,3,'#767a73');
  }
 }
+function drawWarehouseCover(cover,x) {
+ if(!warehouseCoverArt.naturalWidth) return;
+ const prop=cover.prop??(cover.frame===0?1:3);
+ const frameWidth=warehouseCoverArt.width/2,frameHeight=warehouseCoverArt.height/2;
+ const sourceX=(prop%2)*frameWidth,sourceY=Math.floor(prop/2)*frameHeight;
+ ctx.drawImage(warehouseCoverArt,sourceX,sourceY,frameWidth,frameHeight,
+  x,cover.y-114,cover.right-cover.left,119);
+}
 function drawGunRun() {
  const run=gunRun(),leg=gunLeg();
  if(run.image.naturalWidth) {
@@ -1966,7 +1976,7 @@ function drawBattle() {
   if (x<-150||x>W+150) continue;
   if(entity.cover) {
    if(entity.shutter) drawSteelShutter(entity,x);
-   else drawChapterProp(entity.frame,x,entity.y-114,entity.right-entity.left,119);
+   else drawWarehouseCover(entity,x);
    continue;
   }
   if (entity.player) {drawHero(x,entity.y);continue}
