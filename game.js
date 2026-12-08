@@ -252,8 +252,8 @@ function drawGrinder(x,y) {
  ctx.drawImage(grinderPose,x-83,feet-height+bob,width,height);
  glow(x-67,feet-8+bob,26,'#ffb24b33');
 }
-function drawFallen(enemy,x) {
- const frame = enemy.dead < .18 ? 0 : enemy.dead < fallDuration ? 1 : 2;
+function drawFallen(enemy,x,age=enemy.dead) {
+ const frame = age < .18 ? 0 : age < fallDuration ? 1 : 2;
  if (!enemyFalls.naturalWidth) {
   drawEnemy({...enemy,action:'hurt'},x,enemy.y);
   return;
@@ -492,7 +492,7 @@ function objective() {
   if(towpathKey) return 'PICK UP THE BAY 3 KEY';
   return wave===1?'CUT ALONG THE TOWPATH ON FOOT':'DODGE BACK  ·  PUNISH THE RIDER’S CHARGE';
  }
- if (wave<carparkWaves.length) return 'FIGHT YOUR WAY TO THE MOTORBIKE';
+ if (wave<carparkWaves.length) return waveCleared()?'GO  ›':'FIGHT YOUR WAY TO THE MOTORBIKE';
  const boss=enemies.find(enemy=>enemy.grinderBoss&&enemy.hp>0);
  if (boss?.phase==='windup') return dodgeLabel()+'  ·  DODGE THE GRINDER';
  if (boss?.phase==='exposed') return counterLabel()+'  ·  COUNTER NOW';
@@ -836,12 +836,16 @@ function attack(input) {
 function openingBrawl() {
  return mission===1&&wave<carparkWaves.length;
 }
+function waveCleared() {
+ return enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12);
+}
+const knockdownDuration=1.25;
 function resolveAttack(strike) {
  const [near,top,far,bottom]=strike.box;
  const left=hero.x+(hero.face===1?near:-far);
  const right=hero.x+(hero.face===1?far:-near);
  for(const enemy of enemies) {
-  if(enemy.hp<=0||hero.struck.has(enemy)||Math.abs(enemy.y-hero.y)>34) continue;
+  if(enemy.hp<=0||enemy.knockdown>0||hero.struck.has(enemy)||Math.abs(enemy.y-hero.y)>34) continue;
   const hitLeft=Math.max(left,enemy.x-24),hitRight=Math.min(right,enemy.x+24);
   const hitTop=Math.max(hero.y+top,enemy.y-144),hitBottom=Math.min(hero.y+bottom,enemy.y-55);
   if(hitLeft>=hitRight||hitTop>=hitBottom) continue;
@@ -878,6 +882,13 @@ function resolveAttack(strike) {
   const dodgeCounter=enemy.counterOpen>0;
   if(isStealth()&&!alerted) raiseAlarm();
   damageEnemy(enemy,strike.damage+(riderCounter?12:0)+(dodgeCounter?Math.round(strike.damage*.35):0),strike.knockback+(dodgeCounter?16:0),impactX,impactY);
+  if(openingBrawl()&&enemy.hp>0&&(strike===strikes.hook||strike===strikes.finisher||dodgeCounter&&strike.heavy)) {
+   enemy.knockdown=knockdownDuration;
+   enemy.face=-hero.face;
+   enemy.braceTime=0;
+   enemy.punchWindow=0;
+   enemy.knockback=hero.face*260;
+  }
   if(dodgeCounter) {
    enemy.counterOpen=0;
    score+=125;
@@ -1244,7 +1255,7 @@ function update(dt) {
   let step=hero.timer>strike.recovery?strike.step*dt:0;
   for(const enemy of enemies) {
    const distance=(enemy.x-hero.x)*hero.face;
-   if(enemy.hp>0&&distance>0&&Math.abs(enemy.y-hero.y)<30) step=Math.min(step,Math.max(0,distance-42));
+   if(enemy.hp>0&&!(enemy.knockdown>0)&&distance>0&&Math.abs(enemy.y-hero.y)<30) step=Math.min(step,Math.max(0,distance-42));
   }
   hero.x+=hero.face*step+moveX()*104*dt;
   hero.y+=moveY()*78*dt;
@@ -1317,7 +1328,7 @@ function update(dt) {
    tone(520,.18,'triangle',.06);
    startCutscene(aftermath);
   }
- } else if(enemies.every(enemy=>enemy.hp<=0&&enemy.dead>=fallDuration+.12)) {
+ } else if(waveCleared()) {
   if(mission===2) {
    const room=worksRoom();
    if(room.id==='leader') {
@@ -1332,9 +1343,11 @@ function update(dt) {
     towpathKey={x:Math.max(110,Math.min(plan.gate-5,rider.x)), y:Math.max(minY,Math.min(maxY,rider.y))};
    }
   } else if(wave<carparkWaves.length) {
-   spawnWave();
-   hero.hp=Math.min(100,hero.hp+14);
-   hero.inv=Math.max(hero.inv,.8);
+   if(hero.x>=plan.gate-16) {
+    spawnWave();
+    hero.hp=Math.min(100,hero.hp+14);
+    hero.inv=Math.max(hero.inv,.8);
+   }
   } else {
    saveCheckpoint('towpath');
    startCutscene(getaway);
@@ -1351,6 +1364,16 @@ function dismount(enemy) {
  parkedMopeds.push({x:enemy.x+36,y:enemy.y-10});
 }
 function updateEnemy(enemy,dt) {
+ if(enemy.knockdown>0) {
+  enemy.x+=enemy.knockback*Math.min(dt,enemy.hit);
+  enemy.hit=Math.max(0,enemy.hit-dt);
+  enemy.knockdown=Math.max(0,enemy.knockdown-dt);
+  if(enemy.knockdown===0) {
+   enemy.action='idle';
+   enemy.cool=.28;
+  }
+  return;
+ }
  if (enemy.hit>0) {
   enemy.x+=(enemy.knockback||0)*Math.min(dt,enemy.hit);
   if(mission===2&&!enemy.sectorEnd) enemy.x=Math.max(80,Math.min(1010,enemy.x));
@@ -2150,6 +2173,12 @@ function drawBattle() {
   }
   if (entity.player) {drawHero(x,entity.y);continue}
   if (entity.hp<=0) {drawFallen(entity,x);continue}
+  if(entity.knockdown>0) {
+   const age=knockdownDuration-entity.knockdown;
+   const poseAge=entity.knockdown<.25?entity.knockdown/.25*fallDuration:age*2;
+   drawFallen(entity,x,poseAge);
+   continue;
+  }
   if(entity.ride>0) {
    drawMopedSprite(x,entity.y,-1,entity.mopedFrame,.89);
   } else {
@@ -2223,6 +2252,10 @@ function drawBattle() {
  }
  if(isStealth()) drawStealthPrompts();
  hud();
+ if(openingBrawl()&&waveCleared()) {
+  const gate=carparkWaves[wave-1].gate-camera;
+  text('GO  ›',Math.min(W-72,gate+36),320,26,C.lime,'center');
+ }
  if (mission===1&&wave===carparkWaves.length&&!bikeWrecked&&hero.x<grinderX-360) {
   text('BIKE  →',1040,290,23,C.lime,'right');
  }
