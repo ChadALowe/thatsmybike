@@ -97,7 +97,8 @@ const gunRuns={
    {label:'VEHICLE ENTRANCE',start:155,gate:905,cover:[{left:352,right:510,y:481,prop:1}],
     threats:[[690,478,'pistol'],[835,478,'flanker']],alert:[[827,536,'pistol']]},
    {label:'LOADING DOCKS',start:926,gate:1810,cover:[{left:1105,right:1260,y:518,prop:3},{left:1415,right:1545,y:464,prop:2}],
-    threats:[[1410,530,'pistol'],[1590,464,'pistol'],[1710,527,'rusher'],[1760,458,'guard']]},
+    threats:[[1045,484,'bruiser'],[1180,453,'guard']],
+    backup:[[1440,517,'pistol'],[1580,451,'pistol']], rush:[[1650,544,'rusher']]},
    {label:'WORKSHOP SHUTTER',start:1831,gate:2770,cover:[{left:2035,right:2192,y:476,prop:1},{left:2325,right:2455,y:526,prop:2}],
     threats:[[2275,468,'pistol'],[2410,526,'flanker'],[2545,533,'automatic'],[2660,455,'rusher'],[2700,505,'guard']]},
   ],
@@ -180,7 +181,7 @@ const workshopStops=[
  {x:945,y:486,label:'RECEIVING',objective:'TAKE THE RECORDS TO THE RECEIVING DOOR'}
 ];
 let workshopStep=0;
-let gunSection=0,roofAlert=false,gunExitTime=0;
+let gunSection=0,gunBeat=0,roofAlert=false,gunExitTime=0;
 let checkpoint=readCheckpoint();
 const magazineSize=6;
 let ammo=magazineSize,reloadTime=0,shotTime=0,fireCooldown=0,fireBuffer=0,coverFeedback=0,tracers=[],projectiles=[];
@@ -193,7 +194,7 @@ const worksRoom=()=>mission===2?worksWaves[wave-1]:null;
 const isArmed=()=>Boolean(worksRoom()?.armed);
 const gunRun=()=>gunRuns[worksRoom()?.id];
 const gunLeg=()=>gunRun()?.sections[gunSection];
-const weaponReady=()=>isArmed()&&(!worksRoom().automatic||hasAutomatic);
+const weaponReady=()=>isArmed()&&(!worksRoom().automatic||hasAutomatic)&&(!gunLeg()?.backup||gunBeat>0);
 const isStealth=()=>Boolean(worksRoom()?.stealth);
 const isScoped=()=>worksRoom()?.id==='scope';
 const magazine=()=>hasAutomatic?16:magazineSize;
@@ -538,6 +539,10 @@ function objective() {
   if(room.automatic&&!hasAutomatic) return 'PICK UP THE AUTOMATIC';
   const leg=gunLeg();
   if(gunExitTime>0) return 'OPENING THE GATE';
+  if(leg.backup&&gunBeat===0) return 'LOADING DOCKS  ·  FIGHT THROUGH THE CREW';
+  if(leg.backup&&gunBeat===1) {
+   return mobileControls?'BACKUP ARRIVING  ·  SHOOT OR KEEP FIGHTING':'BACKUP ARRIVING  ·  L TO SHOOT';
+  }
   if(enemies.every(e=>e.hp<=0)) return gunSection===gunRun().sections.length-1?'WALK TO THE GATE SWITCH  ›':'CLEAR  ·  KEEP MOVING  ›';
   return leg.label+'  ·  '+(gunSection===0?(mobileControls?'FIRE  ·  RELOAD  ·  DODGE':'L FIRE  ·  R RELOAD  ·  SPACE DODGE'):'CLEAR THE WAY');
  }
@@ -573,7 +578,7 @@ function hud() {
  text(location,856,45,12,'#e8edde');
  const progress=mission===1
   ? (wave<carparkWaves.length ? 'CREW DOWN  '+defeated+' / '+carparkCrewSize : bikeWrecked ? 'MOTORBIKE WRECKED' : 'LOCK UNDER ATTACK')
-  : (isStealth()?stealthStatus():isArmed()?(!weaponReady()?'COLLECT WEAPON':reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
+  : (isStealth()?stealthStatus():isArmed()?(!weaponReady()?(gunLeg()?.backup?'HAND-TO-HAND':'COLLECT WEAPON'):reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
  text(progress,856,68,11,bikeWrecked&&mission===1||progress==='IN SIGHT'||alerted?C.orange:C.lime);
  if(gunLeg()) {
   for(let i=0;i<gunRun().sections.length;i++) rect(1012+i*16,61,10,5,i<=gunSection?C.lime:'#456269');
@@ -772,6 +777,16 @@ function startGunSection(index,resuming=false) {
  const leg=gunLeg();
  const onAlert=worksRoom().id==='yard'?roofAlert:raidAlarm;
  const threats=onAlert&&leg.alert?[...leg.threats,...leg.alert]:leg.threats;
+ gunBeat=0;
+ spawnGunThreats(leg,threats);
+ if(resuming) {
+  hero.x=leg.start;
+  camera=Math.max(0,Math.min(gunRun().width-W,hero.x-350));
+  if(worksRoom().automatic&&index>0) hasAutomatic=true;
+  ammo=magazine();
+ }
+}
+function spawnGunThreats(leg,threats) {
  for(const [i,[x,y,role]] of threats.entries()) {
   const ranged=role==='pistol'||role==='automatic';
   const style=ranged?'bruiser':role==='rusher'?'charger':role;
@@ -780,11 +795,17 @@ function startGunSection(index,resuming=false) {
    face:-1,action:'idle',timer:0,cool:.84+i*.29,attackPhase:'approach',phase:'stalk',step:0,hit:0,dead:0,
    rusher:role==='rusher',guardBroken:0,flankSide:i%2?1:-1,swingCount:0,aim:0,burst:0});
  }
- if(resuming) {
-  hero.x=leg.start;
-  camera=Math.max(0,Math.min(gunRun().width-W,hero.x-350));
-  if(worksRoom().automatic&&index>0) hasAutomatic=true;
-  ammo=magazine();
+}
+function updateLoadingDocks(leg) {
+ if(!leg?.backup) return;
+ const crew=enemies.filter(enemy=>enemy.sectorEnd===leg.gate);
+ if(gunBeat===0&&(hero.x>=leg.start+220||crew.some(enemy=>enemy.hp<=enemy.maxHp*.65))) {
+  gunBeat=1;
+  spawnGunThreats(leg,leg.backup);
+  floaters.push({x:hero.x,y:hero.y-188,text:'ARMED BACKUP',life:1.15,color:C.orange});
+ } else if(gunBeat===1&&(reloadTime>0||hero.x>=leg.gate-270||crew.every(enemy=>enemy.hp<=0))) {
+  gunBeat=2;
+  spawnGunThreats(leg,leg.rush);
  }
 }
 function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false,roofAlertAtEntry=false,section=0) {
@@ -1326,7 +1347,7 @@ function advanceGunRun(dt) {
   if(gunExitTime>=.44) startCutscene(roomExit[worksRoom().id]);
   return;
  }
- if(hero.x<leg.gate-5||enemies.some(e=>e.hp>0)) return;
+ if((leg.backup&&gunBeat<2)||hero.x<leg.gate-5||enemies.some(e=>e.hp>0)) return;
  if(gunSection===run.sections.length-1) {
   gunExitTime=dt;
   tone(160,.28,'triangle',.065);
@@ -1444,6 +1465,7 @@ function update(dt) {
   passcard=null;
   tone(470,.12,'triangle',.06);
  }
+ updateLoadingDocks(leg);
  updateShots(dt);
  if (mode!=='play') return;
  if(fireBuffer>0||hasAutomatic&&keys.l) shoot();
@@ -1520,7 +1542,7 @@ function updateEnemy(enemy,dt) {
   enemy.x+=enemy.knockback*Math.min(dt,enemy.hit);
   if(enemy.throwDirection) {
    const other=enemies.find(target=>target!==enemy&&target.hp>0&&!target.knockdown&&!target.ride&&
-    !target.grinder&&!target.grinderBoss&&Math.abs(target.y-enemy.y)<24&&
+    !target.grinder&&!target.grinderBoss&&Math.abs(target.y-enemy.y)<32&&
     (target.x-previousX)*enemy.throwDirection>0&&(target.x-enemy.x)*enemy.throwDirection<29);
    if(other) {
     const face=hero.face;
@@ -1555,7 +1577,7 @@ function updateEnemy(enemy,dt) {
  if(enemy.sectorEnd&&Math.abs(hero.x-enemy.x)>575) return;
  if(enemy.rusher&&!enemy.rushStarted) {
   const pressuring=enemies.some(other=>other.sectorEnd===enemy.sectorEnd&&other.ranged&&other.hp>0&&other.aim>0);
-  if(!pressuring&&Math.abs(hero.x-enemy.x)>315) return;
+  if(!pressuring&&Math.abs(hero.x-enemy.x)>315&&!(gunLeg()?.rush&&gunBeat===2)) return;
   enemy.rushStarted=true;
   floaters.push({x:enemy.x,y:enemy.y-168,text:'RUSHER',life:.8,color:C.orange});
  }
@@ -1641,7 +1663,8 @@ function updateFighter(enemy,dt) {
  const enoughRoom=openingBrawl()
   ? windups.length<(wave===1&&defeated===0?1:2)&&windups.every(other=>Math.abs(other.timer-style.windup)>.23)
   : windups.length<2;
- if(enemy.cool<=0&&Math.abs(dx)<=reach-4&&Math.abs(dy)<=style.depth-4&&enoughRoom) {
+ const circling=mission===1&&wave===1&&enemy.style==='flanker'&&!enemy.flanked;
+ if(!circling&&enemy.cool<=0&&Math.abs(dx)<=reach-4&&Math.abs(dy)<=style.depth-4&&enoughRoom) {
   enemy.attackPhase='windup';
   enemy.action='windup';
   enemy.timer=enemy.rider?.62:style.windup;
@@ -1653,11 +1676,23 @@ function updateFighter(enemy,dt) {
  const sideLane=dy+enemy.flankSide*47;
  let lane=flanking?sideLane:dy;
  let advanceFace=enemy.face;
+ let advanceDistance=Math.abs(dx);
  if(openingBrawl()) {
   const [top,bottom]=arenaDepth();
   const split=enemy.y>hero.y?1:-1;
   const edgeLane=Math.max(top,Math.min(bottom,hero.y+split*43));
-  if(enemy.style==='flanker') {
+  if(circling&&Math.abs(dx)<260) {
+   const side=enemy.flankApproachSide??(Math.sign(enemy.x-hero.x)||1);
+   enemy.flankApproachSide=side;
+   const routeY=enemy.flankRouteY??(hero.y<(top+bottom)/2?bottom-5:top+5);
+   enemy.flankRouteY=routeY;
+   const clearLane=Math.abs(dy)>31;
+   const rearX=Math.max(105,Math.min(carparkWaves[0].gate+70,hero.x-side*72));
+   lane=routeY-enemy.y;
+   advanceDistance=clearLane?Math.abs(rearX-enemy.x):0;
+   advanceFace=Math.sign(rearX-enemy.x)||enemy.face;
+   if(Math.abs(rearX-enemy.x)<12) enemy.flanked=true;
+  } else if(enemy.style==='flanker') {
    const front=dx*hero.face<0;
    if(front&&Math.abs(dx)<195&&Math.abs(dy)>24) {
     advanceFace=-hero.face;
@@ -1667,16 +1702,18 @@ function updateFighter(enemy,dt) {
     lane=escape-enemy.y;
    } else if(!front) lane=dy;
   } else if(enemy.style==='guard'&&Math.abs(dx)>85&&Math.abs(dx)<180) {
-   lane=edgeLane-enemy.y;
+   const flank=enemies.find(other=>other.hp>0&&other.flankRouteY!==undefined);
+   const gateLane=flank&&wave===1?Math.max(top,Math.min(bottom,hero.y+(flank.flankRouteY>hero.y?-40:40))):edgeLane;
+   lane=gateLane-enemy.y;
   }
  }
  const spacing=style.dash?reach-22:58;
- const walkX=Math.abs(dx)>spacing;
+ const walkX=advanceDistance>(circling&&enemy.flankRouteY!==undefined?8:spacing);
  const walkY=Math.abs(lane)>8;
  const canGuard=(enemy.style==='guard'||enemy.braceTime>0)&&enemy.guardBroken<=0&&Math.abs(dx)<140&&Math.abs(dy)<38;
  enemy.action=canGuard?'guard':walkX||walkY?'walk':'idle';
  const oldX=enemy.x,oldY=enemy.y;
- if(walkX||advanceFace!==enemy.face) enemy.x+=advanceFace*style.speed*(enemy.rusher?1.28:1)*dt;
+ if(walkX||!circling&&advanceFace!==enemy.face) enemy.x+=advanceFace*style.speed*(enemy.rusher?1.28:1)*dt;
  if(walkY) enemy.y+=Math.sign(lane)*style.laneSpeed*dt;
  const [minY,maxY]=arenaDepth();
  enemy.y=Math.max(minY,Math.min(maxY,enemy.y));
