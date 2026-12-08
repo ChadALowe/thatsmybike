@@ -183,6 +183,7 @@ const workshopStops=[
 let workshopStep=0;
 let gunSection=0,gunBeat=0,roofAlert=false,gunExitTime=0;
 let checkpoint=readCheckpoint();
+let bestScore=readBestScore();
 const magazineSize=6;
 let ammo=magazineSize,reloadTime=0,shotTime=0,fireCooldown=0,fireBuffer=0,coverFeedback=0,tracers=[],projectiles=[];
 let alerted=false,raidAlarm=false,crouched=false,passcard=null,hasCard=false,hasAutomatic=false;
@@ -520,6 +521,14 @@ function readCheckpoint() {
  } catch {}
  return null;
 }
+function readBestScore() {
+ try {
+  const saved=Number(localStorage.getItem('lockBest'));
+  return Number.isSafeInteger(saved)&&saved>=0?saved:0;
+ } catch {
+  return 0;
+ }
+}
 function saveCheckpoint(id) {
  checkpoint={id,score,alarm:raidAlarm,roofAlert,section:gunLeg()?gunSection:0};
  checkpointNotice=time+2.1;
@@ -581,7 +590,7 @@ function hud() {
  rect(42,58,191*hero.hp/100,9,C.lime);
  text('HP',42,80,8,'#96aa9e');
  text(String(score).padStart(6,'0'),W/2,46,23,'#eef0d3','center');
- text('HIGH SCORE  '+String(Math.max(score,Number(localStorage.getItem('lockBest')||0))).padStart(6,'0'),W/2,65,9,'#9bad9e','center');
+ text('HIGH SCORE  '+String(Math.max(score,bestScore)).padStart(6,'0'),W/2,65,9,'#9bad9e','center');
  rect(840,22,236,66,'#0a1b26dc');
  const location=mission===1?'01  WOLVERHAMPTON CAR PARK':
   mission===3?(wave===1?'02  CANAL TOWPATH':'02  UNDER THE BRIDGE'):
@@ -1174,6 +1183,16 @@ function slideAroundCover(oldX,oldY,x,y,minY,maxY) {
  }
  return [x,y];
 }
+function slideGuardAroundCover(oldX,oldY,x,y,minY,maxY) {
+ if(!blockedPosition(x,y)) return [x,y];
+ const obstacle=activeCover().find(c=>!(c.drop>24)&&x>c.left-12&&x<c.right+12&&Math.abs(y-c.y)<18);
+ if(obstacle&&Math.abs(x-oldX)>.01) {
+  const side=y>=obstacle.y?1:-1;
+  const step=Math.max(1.5,Math.abs(x-oldX)*.74);
+  return [oldX,Math.max(minY,Math.min(maxY,oldY+side*step))];
+ }
+ return slideAroundCover(oldX,oldY,x,y,minY,maxY);
+}
 function gunTarget() {
  if(!weaponReady()) return;
  const visible=(enemy,depth)=>{
@@ -1374,7 +1393,15 @@ function advanceGunRun(dt) {
  saveCheckpoint(worksRoom().id);
  tone(360,.12,'triangle',.045);
 }
-function endGame(win){mode=win?'win':'lost';localStorage.setItem('lockBest',String(Math.max(score,Number(localStorage.getItem('lockBest')||0))));if(win){clearCheckpoint();tone(660,.6,'triangle',.04)}}
+function endGame(win) {
+ mode=win?'win':'lost';
+ bestScore=Math.max(bestScore,score);
+ try {localStorage.setItem('lockBest',String(bestScore))} catch {}
+ if(win) {
+  clearCheckpoint();
+  tone(660,.6,'triangle',.04);
+ }
+}
 function togglePause(){if(mode==='play'||mode==='cutscene'){previousMode=mode;mode='pause';clearInputs()}else if(mode==='pause'){mode=previousMode;canvas.focus()}}
 function update(dt) {
  if (mode==='cutscene'&&cutscene===getaway&&time-sceneStartedAt>=escapeDuration) {
@@ -1577,8 +1604,10 @@ function updateEnemy(enemy,dt) {
   return;
  }
  if (enemy.hit>0) {
+  const oldX=enemy.x,oldY=enemy.y;
   enemy.x+=(enemy.knockback||0)*Math.min(dt,enemy.hit);
   if(mission===2&&!enemy.sectorEnd) enemy.x=Math.max(80,Math.min(1010,enemy.x));
+  if(isStealth()) [enemy.x,enemy.y]=slideGuardAroundCover(oldX,oldY,enemy.x,enemy.y,...arenaDepth());
   enemy.hit=Math.max(0,enemy.hit-dt);
   if (enemy.hp>0&&!enemy.boss) return;
  }
@@ -1652,8 +1681,12 @@ function updateFighter(enemy,dt) {
    const reply=enemy.kickReply;
    enemy.kickReply=false;
    const lunge=reply?42:style.dash;
-   if(lunge) enemy.x+=enemy.face*Math.min(lunge,Math.max(0,distance-55));
-   if(distance>=-12&&distance<=(reply?Math.max(113,reach):reach)&&Math.abs(dy)<(reply?34:style.depth)) {
+   const screened=isStealth()&&coverBetween(enemy.x,hero.x,enemy.y)!==undefined;
+   if(lunge&&!screened) {
+    const nextX=enemy.x+enemy.face*Math.min(lunge,Math.max(0,distance-55));
+    if(!isStealth()||!blockedPosition(nextX,enemy.y)) enemy.x=nextX;
+   }
+   if(!screened&&distance>=-12&&distance<=(reply?Math.max(113,reach):reach)&&Math.abs(dy)<(reply?34:style.depth)) {
     hurtDave(style.damage+(reply?4:0));
    }
   } else if(enemy.attackPhase==='strike') {
@@ -1729,10 +1762,14 @@ function updateFighter(enemy,dt) {
  const [minY,maxY]=arenaDepth();
  enemy.y=Math.max(minY,Math.min(maxY,enemy.y));
  if(enemy.sectorEnd) [enemy.x,enemy.y]=slideAroundCover(oldX,oldY,enemy.x,enemy.y,minY,maxY);
+ else if(isStealth()) [enemy.x,enemy.y]=slideGuardAroundCover(oldX,oldY,enemy.x,enemy.y,minY,maxY);
  for(const other of enemies) {
   if(other===enemy||other.hp<=0||Math.abs(enemy.y-other.y)>20) continue;
   const gap=enemy.x-other.x;
-  if(Math.abs(gap)<32) enemy.x+=(Math.sign(gap)||enemy.flankSide)*46*dt;
+  if(Math.abs(gap)<32) {
+   const nextX=enemy.x+(Math.sign(gap)||enemy.flankSide)*46*dt;
+   if(!isStealth()||!blockedPosition(nextX,enemy.y)) enemy.x=nextX;
+  }
  }
 }
 function toggleCrouch() {
