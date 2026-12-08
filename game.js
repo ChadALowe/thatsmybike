@@ -67,8 +67,8 @@ escapeVehicles.src = 'assets/getaway-vehicles.png';
 const escapeDuration=4.4;
 const convoy=[
  {frame:0,delay:.05,from:-145,y:420,width:266,speed:480},
- {frame:1,delay:.52,from:-165,y:462,width:140,speed:475},
- {frame:2,delay:.94,from:-172,y:500,width:140,speed:470},
+ {frame:1,delay:.52,from:-195,y:462,width:174,speed:475},
+ {frame:2,delay:.94,from:-202,y:500,width:174,speed:470},
 ];
 const crawlArt=new Image();
 crawlArt.src='assets/dave-sneaking.png';
@@ -213,17 +213,22 @@ function city(){const g=ctx.createLinearGradient(0,0,0,600);g.addColorStop(0,'#1
  glow(860,80,160,'#b7cdba10');ellipse(860,76,23,23,'#becbc1');ellipse(850,69,23,23,'#263744');
 }
 function bike(x,y,scale=1){ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ellipse(0,7,78,12,'#07172270');for(let a of [-52,49]){ellipse(a,0,27,29,'#0b1520');ellipse(a,0,17,19,'#7b9093');ellipse(a,0,11,13,'#253f4b');ellipse(a,0,5,6,'#bdc5b9')}line(-52,0,-32,-52,'#a6b5ad',7);line(-38,-42,-56,-53,'#687f86',5);poly([[-45,-32],[-27,-59],[13,-55],[33,-29],[8,-18],[-28,-20]],'#e9833e');poly([[-25,-55],[4,-55],[18,-39],[-34,-39]],'#ffab58');rect(-4,-61,43,9,'#14222d');poly([[31,-52],[57,-46],[63,-32],[29,-33]],'#c76b36');rect(-24,-25,48,25,'#50646b');for(let i=0;i<4;i++)rect(-19,-21+i*6,35,2,'#203640');line(-15,-5,33,9,'#a7b8af',6);line(27,8,58,5,'#9baca7',8);rect(-46,-57,13,15,'#d5e3bb');rect(-38,-69,25,5,'#243b45');line(-34,-51,-33,-69,'#7e9694',4);rect(-63,-10,16,10,'#e3db53');ellipse(-55,-6,3,3,'#766d32');ctx.restore()}
-function drawMopedSprite(x,y,face=1,rider=0,scale=1) {
+const mopedWidth=174;
+function drawMopedSprite(x,y,face=1,rider=0,scale=1,shadow=true) {
  ctx.save();
  ctx.translate(x,y);
  ctx.scale(face*scale,scale);
- ellipse(0,4,57,7,'#08172266');
+ if(shadow) ellipse(0,3,mopedWidth*.45,7,'#08172266');
  if(rider&&escapeVehicles.naturalWidth) {
   const cell=escapeVehicles.width/3;
-  ctx.drawImage(escapeVehicles,rider*cell,0,cell,escapeVehicles.height,-70,-escapeVehicles.height,cell,escapeVehicles.height);
- } else if(!rider&&parkedMopedArt.naturalWidth) {
-  const width=132,height=width*parkedMopedArt.height/parkedMopedArt.width;
-  ctx.drawImage(parkedMopedArt,-width/2,-height,width,height);
+  // The rider frames share a wide atlas cell with the van. Only the first 140 pixels contain the bike.
+  const sourceTop=rider===1?37:39;
+  const sourceHeight=escapeVehicles.height-sourceTop;
+  const height=mopedWidth*sourceHeight/140;
+  ctx.drawImage(escapeVehicles,rider*cell,sourceTop,140,sourceHeight,-mopedWidth/2,-height,mopedWidth,height);
+ } else if(parkedMopedArt.naturalWidth) {
+  const height=mopedWidth*parkedMopedArt.height/parkedMopedArt.width;
+  ctx.drawImage(parkedMopedArt,-mopedWidth/2,-height,mopedWidth,height);
  }
  ctx.restore();
 }
@@ -259,6 +264,9 @@ function drawGrinder(x,y) {
  ctx.drawImage(grinderPose,x-83,feet-height+bob,width,height);
  glow(x-67,feet-8+bob,26,'#ffb24b33');
 }
+// Scales are based on head and torso size. The last opaque row is the ground contact.
+const crewFallScales=[.9,.82,.75,.86];
+const crewFallGround=[[161,157,159,161],[163,161,164,167],[166,160,163,165]];
 function drawFallen(enemy,x,age=enemy.dead) {
  const styleRows={bruiser:0,flanker:1,guard:2};
  const row=styleRows[enemy.style];
@@ -269,8 +277,10 @@ function drawFallen(enemy,x,age=enemy.dead) {
   ctx.save();
   ctx.translate(x,enemy.y);
   ctx.scale(enemy.face,1);
-  ellipse(-27,3,frame===2?63:38,7,'#08172266');
-  ctx.drawImage(enemyCrewFalls,frame*cellWidth,row*cellHeight,cellWidth,cellHeight,-126,-160,216,168);
+  const scale=crewFallScales[frame];
+  ellipse(-9,3,frame===2?70:41,7,'#08172266');
+  ctx.drawImage(enemyCrewFalls,frame*cellWidth,row*cellHeight,cellWidth,cellHeight,
+   -117*scale,-crewFallGround[row][frame]*scale,cellWidth*scale,cellHeight*scale);
   ctx.restore();
   return;
  }
@@ -282,7 +292,7 @@ function drawFallen(enemy,x,age=enemy.dead) {
  ctx.translate(x,enemy.y);
  ctx.scale(enemy.face,1);
  ellipse(-27,3,frame===2?63:38,7,'#08172266');
- ctx.drawImage(enemyFalls,frame*216,(enemy.boss||enemy.style==='charger')?168:0,216,168,-126,-160,216,168);
+ ctx.drawImage(enemyFalls,(frame===3?1:frame)*216,(enemy.boss||enemy.style==='charger')?168:0,216,168,-126,-160,216,168);
  ctx.restore();
 }
 function drawEnemy(enemy,x,y) {
@@ -352,7 +362,8 @@ function drawEnemy(enemy,x,y) {
  ctx.translate(x,y);
  ctx.scale(enemy.face,1);
  ellipse(0,3,31,8,'#08172266');
- ctx.drawImage(enemySheet,frame*cw,(enemy.boss||enemy.style==='charger')?ch:0,cw,ch,-81,-166,162,170);
+ const heavy=enemy.boss||enemy.style==='charger';
+ ctx.drawImage(enemySheet,frame*cw,heavy?ch:0,cw,ch,-81,heavy?-167:-157,162,170);
  ctx.restore();
 }
 function street(overview=false){if(backdropReady){generatedStreet(overview);return}city();ctx.save();ctx.translate(-camera,0);
@@ -2548,9 +2559,11 @@ function drawGetaway() {
   ellipse(x+vehicle.width*.5,y+5,vehicle.width*.46,9,'#07121d65');
   glow(x+vehicle.width-8,y-21,45,'#ffe5ac24');
   glow(x+9,y-26,19,'#f7484647');
-  if (escapeVehicles.naturalWidth) {
+  if(vehicle.frame>0) {
+   drawMopedSprite(x+vehicle.width/2,y,1,vehicle.frame,vehicle.width/mopedWidth,false);
+  } else if (escapeVehicles.naturalWidth) {
    const cell=escapeVehicles.width/3;
-   ctx.drawImage(escapeVehicles,vehicle.frame*cell,0,cell,escapeVehicles.height,
+   ctx.drawImage(escapeVehicles,0,0,cell,escapeVehicles.height,
     x,y-escapeVehicles.height,cell,escapeVehicles.height);
   } else if (vehicle.frame===0) {
    van(x+30,y-66);
