@@ -538,8 +538,8 @@ function hud() {
    text(hint,W/2,129,12,'#dce9e5','center');
   }
   if(mission===1&&wave===1) {
-   const hint=mobileControls?'PUNCH · PUNCH · KICK FINISHER  |  DODGE LATE':'J · J · K FINISHER  |  DODGE LATE';
-   rect(W/2-154,114,308,21,'#0a1b268f');
+   const hint=mobileControls?'KICK BREAKS GUARD  ·  DODGE AS THE TELL FLASHES':'K BREAKS GUARD  ·  SPACE AS THE TELL FLASHES';
+   rect(W/2-220,114,440,21,'#0a1b268f');
    text(hint,W/2,129,12,'#dce9e5','center');
   }
  }
@@ -833,6 +833,9 @@ function attack(input) {
  hero.struck.clear();
  tone(strike.heavy?109:170,.08,'triangle',.045);
 }
+function openingBrawl() {
+ return mission===1&&wave<carparkWaves.length;
+}
 function resolveAttack(strike) {
  const [near,top,far,bottom]=strike.box;
  const left=hero.x+(hero.face===1?near:-far);
@@ -844,17 +847,33 @@ function resolveAttack(strike) {
   if(hitLeft>=hitRight||hitTop>=hitBottom) continue;
   const impactX=(hitLeft+hitRight)/2,impactY=(hitTop+hitBottom)/2;
   hero.struck.add(enemy);
-  const guarding=enemy.style==='guard'&&enemy.action==='guard'&&enemy.face===-hero.face&&enemy.guardBroken<=0;
+  const kick=strike===strikes.kick||strike===strikes.finisher;
+  const frontal=enemy.face===-hero.face;
+  const canBrace=openingBrawl()&&enemy.ride<=0&&enemy.attackPhase==='approach';
+  const braced=canBrace&&enemy.braceTime>0&&frontal;
+  const guarding=enemy.style==='guard'&&enemy.action==='guard'&&frontal&&enemy.guardBroken<=0;
   const grinderGuard=enemy.grinderBoss&&enemy.phase!=='exposed';
   const leaderGuard=enemy.boss&&enemy.phase!=='open';
   const riderGuard=enemy.rider&&enemy.attackPhase==='windup'&&enemy.face===-hero.face;
-  if(grinderGuard||leaderGuard||riderGuard||guarding&&!strike.heavy) {
+  if(grinderGuard||leaderGuard||riderGuard||guarding&&!strike.heavy||braced&&!kick) {
    impactAt(impactX,impactY,2,'#b5d3eb');
-   floaters.push({x:impactX,y:impactY-25,text:'BLOCK',life:.5,color:'#b5d3eb'});
+   floaters.push({x:impactX,y:impactY-25,text:braced?'KICK TO BREAK':'BLOCK',life:.5,color:'#b5d3eb'});
    tone(310,.09,'triangle',.04);
    continue;
   }
-  if(guarding) enemy.guardBroken=1.2;
+  const guardBreak=guarding||braced;
+  if(guardBreak) enemy.guardBroken=1.2;
+  if(canBrace) {
+   if(kick||!frontal) {
+    enemy.punchCount=0;
+    enemy.punchWindow=0;
+    enemy.braceTime=0;
+   } else {
+    enemy.punchCount=enemy.punchWindow>0?enemy.punchCount+1:1;
+    enemy.punchWindow=.95;
+    if(enemy.punchCount>=2) enemy.braceTime=1.10;
+   }
+  }
   const riderCounter=enemy.rider&&enemy.attackPhase==='recover';
   const dodgeCounter=enemy.counterOpen>0;
   if(isStealth()&&!alerted) raiseAlarm();
@@ -868,9 +887,9 @@ function resolveAttack(strike) {
   combo++;
   comboTimer=2.2;
   score+=strike.points;
-  impactAt(impactX,impactY,strike.impact+(dodgeCounter?2:0),dodgeCounter?C.lime:guarding?'#d2eafb':'#ffd49a');
-  if(dodgeCounter||enemy.grinderBoss||riderCounter||guarding||strike.heavy) {
-   const label=dodgeCounter||enemy.grinderBoss||riderCounter?'COUNTER!':guarding?'GUARD BREAK':hero.action==='finisher'?'FINISHER':'THWACK!';
+  impactAt(impactX,impactY,strike.impact+(dodgeCounter?2:0),dodgeCounter?C.lime:guardBreak?'#d2eafb':'#ffd49a');
+  if(dodgeCounter||enemy.grinderBoss||riderCounter||guardBreak||strike.heavy) {
+   const label=dodgeCounter||enemy.grinderBoss||riderCounter?'COUNTER!':guardBreak?'GUARD BREAK':hero.action==='finisher'?'FINISHER':'THWACK!';
    floaters.push({x:impactX,y:impactY-28,text:label,life:.58,color:enemy.grinderBoss||dodgeCounter?C.lime:'#f7e5b9'});
   }
   tone(strike.heavy?63:103,strike.heavy?.16:.10,strike.heavy?'sawtooth':'square',.06);
@@ -1373,6 +1392,8 @@ function updateFighter(enemy,dt) {
  const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
  enemy.counterOpen=Math.max(0,(enemy.counterOpen||0)-dt);
  enemy.guardBroken=Math.max(0,enemy.guardBroken-dt);
+ enemy.punchWindow=Math.max(0,(enemy.punchWindow||0)-dt);
+ enemy.braceTime=Math.max(0,(enemy.braceTime||0)-dt);
  if(enemy.attackPhase!=='approach') {
   enemy.timer-=dt;
   if(enemy.timer>0) return;
@@ -1411,7 +1432,10 @@ function updateFighter(enemy,dt) {
  enemy.cool-=dt;
  enemy.face=Math.sign(dx)||enemy.face;
  enemy.step+=dt*13;
- const enoughRoom=enemies.filter(other=>other.hp>0&&other.attackPhase==='windup').length<(wave===1&&mission===1?1:2);
+ const windups=enemies.filter(other=>other.hp>0&&other.attackPhase==='windup');
+ const enoughRoom=openingBrawl()
+  ? windups.length<(wave===1&&defeated===0?1:2)&&windups.every(other=>Math.abs(other.timer-style.windup)>.23)
+  : windups.length<2;
  if(enemy.cool<=0&&Math.abs(dx)<=reach-4&&Math.abs(dy)<=style.depth-4&&enoughRoom) {
   enemy.attackPhase='windup';
   enemy.action='windup';
@@ -1426,7 +1450,7 @@ function updateFighter(enemy,dt) {
  const spacing=style.dash?reach-22:58;
  const walkX=Math.abs(dx)>spacing;
  const walkY=Math.abs(lane)>8;
- const canGuard=enemy.style==='guard'&&enemy.guardBroken<=0&&Math.abs(dx)<140&&Math.abs(dy)<38;
+ const canGuard=(enemy.style==='guard'||enemy.braceTime>0)&&enemy.guardBroken<=0&&Math.abs(dx)<140&&Math.abs(dy)<38;
  enemy.action=canGuard?'guard':walkX||walkY?'walk':'idle';
  if(walkX) enemy.x+=enemy.face*style.speed*dt;
  if(walkY) enemy.y+=Math.sign(lane)*style.laneSpeed*dt;
@@ -2132,11 +2156,11 @@ function drawBattle() {
    drawEnemy(entity,x,entity.y);
   }
   if (entity.hit>0) glow(x,entity.y-85,55,'#ffb27335');
-  if(entity.action==='guard') text('GUARD',x,entity.y-172,12,'#c0d8ed','center');
+  if(entity.action==='guard') text(entity.braceTime>0?'BRACED':'GUARD',x,entity.y-172,12,'#c0d8ed','center');
   if(entity.attackPhase==='windup') {
    const style=enemyStyles[entity.style]||enemyStyles.bruiser;
    const warning=entity.enraged?'ENRAGED':entity.style==='charger'?'RUSH':entity.style==='flanker'?'QUICK':entity.style==='guard'?'JAB':'SWING';
-   const urgent=entity.timer<=(style.windup||.4)*.42;
+   const urgent=entity.timer<=Math.min(.20,style.windup*.52);
    const warningColor=urgent?'#fff0bb':entity.style==='guard'?'#a9d4ec':C.orange;
    text(warning,x,entity.y-182,12,warningColor,'center');
    const reach=Math.min(118,Math.max(48,style.reach-17));
