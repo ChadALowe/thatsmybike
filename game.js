@@ -64,6 +64,13 @@ const convoy=[
  {frame:1,delay:.52,from:-165,y:462,width:140,speed:475},
  {frame:2,delay:.94,from:-172,y:500,width:140,speed:470},
 ];
+const crawlArt=new Image();
+crawlArt.src='assets/dave-sneaking.png';
+const parkedMopedArt=new Image();
+parkedMopedArt.src='assets/moped-parked.png';
+const footpathArt=new Image();
+footpathArt.src='assets/canal-cut-through.jpg';
+let parkedMopeds=[];
 const carparkOffset = 1320;
 const grinderX = carparkOffset + 830;
 const carparkWaves = [
@@ -95,9 +102,11 @@ const worksWaves = [
  {id:'yard', label:'BAY 3 LOADING YARD', gate:960, positions:[[595,455],[748,510],[930,540]], ranged:[0,1,2], armed:true, cover:yardCover},
  {id:'workshop', label:'BAY 3 WORKSHOP', gate:975, positions:[[560,464,'guard'],[755,513,'flanker'],[895,475,'charger']], depth:[450,531]},
  {id:'stock', label:'RECEIVING AISLES', panel:4, gate:1000, stealth:true, cover:stockCover,
-  positions:[[460,466],[627,528],[805,493],[924,451]]},
+  positions:[[458,464],[641,522],[860,486]],
+  routes:[[405,535],[608,722],[764,934]]},
  {id:'dispatch', label:'DISPATCH OFFICE', panel:5, gate:1000, stealth:true, cover:dispatchCover, card:3,
-  positions:[[428,458],[612,525],[810,486],[917,514]]},
+  positions:[[425,460],[608,516],[795,477],[935,515]],
+  routes:[[367,515],[481,645],[723,845],[898,976]]},
  {id:'armory', label:'LOCKED STORES', panel:6, gate:1000, armed:true, automatic:true, cover:yardCover,
   positions:[[545,451],[582,540],[753,504,'charger'],[814,454],[963,533]], ranged:[0,1,3,4]},
  {id:'leader', label:'THE PUMP HALL', panel:7, gate:1015, positions:[[930,480]], cover:[{left:454,right:592,y:512,frame:1}]},
@@ -154,7 +163,20 @@ function city(){const g=ctx.createLinearGradient(0,0,0,600);g.addColorStop(0,'#1
  glow(860,80,160,'#b7cdba10');ellipse(860,76,23,23,'#becbc1');ellipse(850,69,23,23,'#263744');
 }
 function bike(x,y,scale=1){ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);ellipse(0,7,78,12,'#07172270');for(let a of [-52,49]){ellipse(a,0,27,29,'#0b1520');ellipse(a,0,17,19,'#7b9093');ellipse(a,0,11,13,'#253f4b');ellipse(a,0,5,6,'#bdc5b9')}line(-52,0,-32,-52,'#a6b5ad',7);line(-38,-42,-56,-53,'#687f86',5);poly([[-45,-32],[-27,-59],[13,-55],[33,-29],[8,-18],[-28,-20]],'#e9833e');poly([[-25,-55],[4,-55],[18,-39],[-34,-39]],'#ffab58');rect(-4,-61,43,9,'#14222d');poly([[31,-52],[57,-46],[63,-32],[29,-33]],'#c76b36');rect(-24,-25,48,25,'#50646b');for(let i=0;i<4;i++)rect(-19,-21+i*6,35,2,'#203640');line(-15,-5,33,9,'#a7b8af',6);line(27,8,58,5,'#9baca7',8);rect(-46,-57,13,15,'#d5e3bb');rect(-38,-69,25,5,'#243b45');line(-34,-51,-33,-69,'#7e9694',4);rect(-63,-10,16,10,'#e3db53');ellipse(-55,-6,3,3,'#766d32');ctx.restore()}
-function moped(x,y,color='#dca55c',rider=false){ctx.save();ctx.translate(x,y);ellipse(0,5,63,10,'#08172266');for(let i of [-39,39]){ellipse(i,0,16,19,'#101b23');ellipse(i,0,8,10,'#8d9c94');rect(i-4,-8,7,15,'#354850')}poly([[-47,-20],[-29,-37],[10,-32],[24,-11],[46,-25],[48,-7],[-43,-7]],color);rect(-32,-41,34,7,'#10202a');line(38,-15,25,-65,'#acc3b4',5);line(25,-65,38,-65,'#acc3b4',4);rect(27,-58,12,9,'#edf1c0');glow(44,-50,32,'#e8fbb821');if(rider)person(0,-32,-1,'#81775e','idle',0,true);ctx.restore()}
+function drawMopedSprite(x,y,face=1,rider=0,scale=1) {
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.scale(face*scale,scale);
+ ellipse(0,4,57,7,'#08172266');
+ if(rider&&escapeVehicles.naturalWidth) {
+  const cell=escapeVehicles.width/3;
+  ctx.drawImage(escapeVehicles,rider*cell,0,cell,escapeVehicles.height,-70,-escapeVehicles.height,cell,escapeVehicles.height);
+ } else if(!rider&&parkedMopedArt.naturalWidth) {
+  const width=132,height=width*parkedMopedArt.height/parkedMopedArt.width;
+  ctx.drawImage(parkedMopedArt,-width/2,-height,width,height);
+ }
+ ctx.restore();
+}
 function van(x,y){ctx.save();ctx.translate(x,y);ellipse(110,68,152,18,'#0b182275');poly([[-28,-58],[-10,-99],[160,-99],[207,-64],[225,-16],[225,54],[-30,54]],'#657777');rect(-24,-91,170,130,'#87918a');rect(-17,-84,156,115,'#758680');rect(-10,-77,144,100,'#80918a');rect(149,-88,24,49,'#243e49');poly([[179,-83],[201,-59],[211,-40],[178,-40]],'#263e49');line(178,-80,204,-50,'#749393',3);rect(148,-31,66,70,'#667e77');rect(158,-21,15,4,'#263d3e');rect(-29,34,254,15,'#324d4c');rect(211,4,14,14,'#e9d3a1');rect(-30,10,7,21,'#f58262');for(let v of [16,174]){ellipse(v,52,26,32,'#101e25');ellipse(v,52,14,19,'#4b6364');ellipse(v,52,7,10,'#82968b')}rect(72,-50,44,21,'#5e736e');text('NO QUESTIONS',-2,-43,9,'#bac1aa');text('ASKED.',31,-29,9,'#bac1aa');line(-16,-4,127,-4,'#93a197',2);rect(189,38,29,9,'#dcda9f');ctx.restore()}
 function generatedStreet(overview) {
  if (overview) {
@@ -252,7 +274,7 @@ function street(overview=false){if(backdropReady){generatedStreet(overview);retu
  rect(-200,422,3000,178,'#20333b');for(let i=0;i<300;i++){let x=Math.abs(noise(i+4))*2600,y=427+Math.abs(noise(i+54))*170;rect(x,y,5+Math.abs(noise(i+9))*25,1,i%3===0?'#63746638':'#0c202938')}
  for(let x=0;x<2700;x+=260){poly([[x,437],[x+8,437],[x-63,590],[x-71,590]],'#a1ab7950');rect(x-61,583,191,4,'#a1ab7950')}
  for(let x of [120,930,1590,2230]){rect(x,127,7,278,'#172c33');rect(x-2,130,3,272,'#536e68');line(x,130,x+52,130,'#617970',5);rect(x+37,128,40,9,'#1b3239');rect(x+42,137,29,4,'#e4dba6');glow(x+55,160,140,'#e9e4aa16');poly([[x+43,145],[x+69,145],[x+180,417],[x-60,417]],'#fff2b505');ellipse(x+55,449,97,11,'#d3cf8c0b');rect(x+35,459,43,2,'#d4d38940')}
- van(1080,356);moped(1420,426,'#c6955c');moped(1517,463,'#6e9d9a');bike(842,430,1.05);
+ van(1080,356);drawMopedSprite(1420,426);drawMopedSprite(1517,463);bike(842,430,1.05);
  // Bollards, wheel stand, litter.
  for(let x of [780,901]){rect(x,376,6,62,'#8b9990');rect(x-3,376,12,7,'#bdc6a3');rect(x-3,432,12,7,'#142d33')}
  rect(66,356,44,48,'#152f32');for(let x=70;x<106;x+=7)rect(x,361,2,37,'#416257');rect(62,351,51,7,'#4c695b');text('♻',82,382,16,'#95b093');rect(337,463,14,4,'#bac5aa70');rect(620,528,9,5,'#c8c7a474');
@@ -302,6 +324,17 @@ function drawGunPose(frame,x,y,face) {
 function drawHero(x, y) {
  if (!heroPoses.naturalWidth) {
   person(x, y, hero.face, '#6d96ad', hero.action);
+  return;
+ }
+ if(isStealth()&&crouched&&crawlArt.naturalWidth&&['idle','walk','knife'].includes(hero.action)) {
+  const cycle=[1,2,0,2];
+  const frame=hero.action==='knife'?3:hero.action==='walk'?cycle[Math.floor(hero.walkDistance/strideLength*8)%cycle.length]:0;
+  ctx.save();
+  ctx.translate(x,y);
+  ctx.scale(hero.face,1);
+  ellipse(0,3,30,7,'#08172266');
+  ctx.drawImage(crawlArt,frame%2*180,Math.floor(frame/2)*148,180,148,-82,-140,180,148);
+  ctx.restore();
   return;
  }
  if(weaponPoses.naturalWidth&&(hero.action==='knife'||hero.action==='shoot'&&hasAutomatic)) {
@@ -381,7 +414,7 @@ function objective() {
  }
  if(mission===3) {
   if(towpathKey) return 'PICK UP THE BAY 3 KEY';
-  return wave===1?'FOLLOW THE TOWPATH':'DODGE BACK  ·  PUNISH THE RIDER’S CHARGE';
+  return wave===1?'CUT ALONG THE TOWPATH ON FOOT':'DODGE BACK  ·  PUNISH THE RIDER’S CHARGE';
  }
  if (wave<carparkWaves.length) return 'FIGHT YOUR WAY TO THE MOTORBIKE';
  const boss=enemies.find(enemy=>enemy.grinderBoss&&enemy.hp>0);
@@ -405,8 +438,8 @@ function hud() {
  text(location,856,45,12,'#e8edde');
  const progress=mission===1
   ? (wave<carparkWaves.length ? 'CREW DOWN  '+defeated+' / '+carparkCrewSize : bikeWrecked ? 'MOTORBIKE WRECKED' : 'LOCK UNDER ATTACK')
-  : (isStealth()?(alerted?'ALARM RAISED':crouched?'CROUCHED':'STANDING'):isArmed()?(reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
- text(progress,856,68,11,bikeWrecked&&mission===1?C.orange:C.lime);
+  : (isStealth()?stealthStatus():isArmed()?(reloadTime>0?'RELOADING…':'AMMO  '+ammo+' / '+magazine()):'HAND-TO-HAND');
+ text(progress,856,68,11,bikeWrecked&&mission===1||progress==='IN SIGHT'||alerted?C.orange:C.lime);
  if(mission===2&&['stock','dispatch','armory'].includes(worksRoom().id)) {
   text(raidAlarm?'SECURITY  ·  ALERT':'SECURITY  ·  QUIET',856,83,8,raidAlarm?C.orange:'#a1b8b7');
  }
@@ -421,7 +454,7 @@ function hud() {
   rect((W-width)/2,86,width,25,'#0a1b26b8');
   text(label,W/2,103,13,C.lime,'center');
   if(isStealth()) {
-   const hint=mobileControls?'CROUCH  ·  COVER  ·  KNIFE':'C  CROUCH  ·  X  KNIFE  ·  STAY OUT OF SIGHT';
+   const hint=mobileControls?'CROUCH  ·  HIDE BEHIND CRATES  ·  KNIFE FROM BEHIND':'C  CROUCH  ·  HIDE BEHIND CRATES  ·  X  TAKEDOWN';
    text(hint,W/2,129,12,'#dce9e5','center');
   }
   if(mission===1&&wave===1) {
@@ -464,12 +497,13 @@ const getaway = {
 const tattooClue={
  lines:[
   ['17:52 · THE CAR PARK','Dave sees the wolf from the van again, tattooed on the grinder’s wrist. Black Wolves.'],
-  ['DAVE','One of the mopeds has doubled back. He’s heading down to the canal.'],
+  ['DAVE','That scooter’s headed for the canal bridge. There’s a footpath down from here.'],
+  ['17:55 · THE CANAL STEPS','Dave runs down the steps on foot. The rider has to stop at the towpath bollards.'],
  ],
- art:[1,1],button:'FOLLOW THE RIDER',end:()=>enterCheckpoint('towpath'),
+ art:[1,1,null],button:'TAKE THE STEPS',end:()=>enterCheckpoint('towpath'),
 };
 const underBridge={
- lines:[['18:01 · THE TOWPATH','The rider dumps the moped under the railway bridge. The path tightens between the wall and the canal.']],
+ lines:[['18:01 · THE TOWPATH','The bollards won’t let the moped through. The rider leaves it by the fence and waits for Dave under the bridge.']],
  room:1,button:'FACE THE RIDER',end:()=>enterCheckpoint('bridge'),
 };
 const aftermath = {
@@ -499,7 +533,7 @@ const roofClear={
  art:[3],button:'ENTER THE LOADING YARD',end:()=>enterCheckpoint('yard'),
 };
 const receiving={
- lines:[['20:51 · RECEIVING','Dave lowers himself behind the freight. Two aisles lead to dispatch. He still has the knife from the armoury.']],
+ lines:[['20:51 · RECEIVING','Dave crouches at the first crate. Cross when the guards turn away. Stay low and use cover to break their line of sight.']],
  room:4,button:'ENTER RECEIVING',end:()=>enterCheckpoint('stock'),
 };
 const dispatch={
@@ -584,9 +618,10 @@ function spawnWave() {
   const hp=boss?300:grinder?114:rider?115:ranged?68:enemyStyles[style].hp;
   enemies.push({x,y,hp,maxHp:hp,grinder,boss,rider,ranged,style,automatic:plan.automatic&&ranged,
    phase:'stalk',bossStage:0,phaseTime:0,
-   patrol:plan.stealth?[Math.max(238,x-85),Math.min(973,x+92)]:null,seen:0,card:i===plan.card,
+   patrol:plan.stealth?(plan.routes[i]||[Math.max(238,x-85),Math.min(973,x+92)]):null,
+   seen:0,patrolHold:i%2?.55:0,noticed:false,card:i===plan.card,
    flankSide:i%2?1:-1,guardBroken:0,attackPhase:'approach',swingCount:0,
-   aim:0,face:-1,action:'idle',timer:0,cool:.65+i*.21,step:0,hit:0,dead:0,ride:plan.mopeds&&i<2?.65:0});
+   aim:0,face:-1,action:'idle',timer:0,cool:.65+i*.21,step:0,hit:0,dead:0,mopedFrame:i%2+1,ride:plan.mopeds&&i<2?.65:0});
  });
 }
 function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
@@ -594,6 +629,7 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
  mission=chapter;
  Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,chain:0,chainTime:0,buffer:null,connected:false});
  hero.struck.clear();
+ hero.knifeTarget=null;
  camera=0;
  score=startingScore;
  combo=0;
@@ -608,6 +644,7 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
  damageFlash=0;
  impactBursts=[];
  enemies=[];
+ parkedMopeds=[];
  particles=[];
  floaters=[];
  ammo=magazineSize;
@@ -620,7 +657,7 @@ function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false) {
  alerted=raidAlarm&&worksWaves[firstWave-1]?.id==='dispatch';
  spawnWave();
  if(worksRoom()?.stealth) soundtrackCue(alerted?'alarm':'patrol');
- crouched=false;
+ crouched=isStealth()&&!alerted;
  passcard=null;
  hasCard=false;
  hasAutomatic=false;
@@ -695,6 +732,7 @@ function resolveAttack(strike) {
   }
   if(guarding) enemy.guardBroken=1.2;
   const riderCounter=enemy.rider&&enemy.attackPhase==='recover';
+  if(isStealth()&&!alerted) raiseAlarm();
   damageEnemy(enemy,strike.damage+(riderCounter?12:0),strike.knockback,impactX,impactY);
   hero.connected=true;
   hero.chainTime=.62;
@@ -717,6 +755,7 @@ function impactAt(x,y,power,color) {
 function moveX() {return Number(Boolean(keys.ArrowRight||keys.d))-Number(Boolean(keys.ArrowLeft||keys.a))}
 function moveY() {return Number(Boolean(keys.ArrowDown||keys.s))-Number(Boolean(keys.ArrowUp||keys.w))}
 function damageEnemy(enemy,damage,knockback,x,y) {
+ if(enemy.ride>0) dismount(enemy);
  const phaseFloor=enemy.boss&&enemy.bossStage<2?enemy.maxHp*(2-enemy.bossStage)/3:0;
  enemy.hp=Math.max(phaseFloor,enemy.hp-damage);
  enemy.knockback=hero.face*knockback/.22;
@@ -786,6 +825,21 @@ function coverBetween(start,end,lane) {
 }
 function blockedPosition(x,y) {
  return activeCover().some(c=>!(c.drop>24)&&x>c.left-12&&x<c.right+12&&Math.abs(y-c.y)<18);
+}
+function slideAroundCover(oldX,oldY,x,y,minY,maxY) {
+ // Resolve each axis independently. At an edge, steer around the nearest corner.
+ if(blockedPosition(x,y)) {
+  if(!blockedPosition(oldX,y)&&Math.abs(y-oldY)>.01) return [oldX,y];
+  const obstacle=activeCover().find(c=>!(c.drop>24)&&x>c.left-12&&x<c.right+12&&Math.abs(y-c.y)<18);
+  if(obstacle&&Math.abs(x-oldX)>.01&&Math.abs(y-obstacle.y)>4) {
+   const side=y>=obstacle.y?1:-1;
+   const slide=Math.max(minY,Math.min(maxY,oldY+side*Math.abs(x-oldX)*.74));
+   if(!blockedPosition(oldX,slide)) return [oldX,slide];
+  }
+  if(!blockedPosition(x,oldY)) return [x,oldY];
+  return [oldX,oldY];
+ }
+ return [x,y];
 }
 function gunTarget() {
  let target, closest=640;
@@ -941,7 +995,6 @@ function update(dt) {
  hero.inv=Math.max(0,hero.inv-dt);
  hero.timer=Math.max(0,hero.timer-dt);
  if(hero.action==='knife'&&hero.timer<=.16) resolveKnife();
- if(isStealth()&&!alerted&&['punch','cross','hook','kick','finisher'].includes(hero.action)) raiseAlarm();
  hero.chainTime=Math.max(0,hero.chainTime-dt);
  comboTimer-=dt;
  if(comboTimer<=0) combo=0;
@@ -952,7 +1005,7 @@ function update(dt) {
  if(hero.timer<=0) {
   const dx=moveX(),dy=moveY();
   if(dx) hero.face=dx;
-  const diagonal=(dx&&dy?.82:1)*(isStealth()&&crouched?.53:1);
+  const diagonal=(dx&&dy?.82:1)*(isStealth()&&crouched?.64:1);
   hero.x+=dx*225*dt*diagonal;
   hero.y+=dy*145*dt*diagonal;
  } else if(hero.action==='dodge') {
@@ -960,6 +1013,10 @@ function update(dt) {
   hero.y+=hero.dodgeLane*365*dt;
   const counter=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.dodged&&e.phase!=='hunt');
   if(counter) hero.face=Math.sign(counter.x-hero.x)||hero.face;
+ } else if(hero.action==='knife'&&hero.knifeTarget&&hero.timer>.16) {
+  const dx=hero.knifeTarget.x-hero.x,dy=hero.knifeTarget.y-hero.y;
+  hero.x+=Math.sign(dx)*Math.min(Math.max(0,Math.abs(dx)-38),148*dt);
+  hero.y+=Math.sign(dy)*Math.min(Math.abs(dy),67*dt);
  } else if(strike&&hero.timer>strike.recovery) {
   let step=strike.step*dt;
   for(const enemy of enemies) {
@@ -972,8 +1029,7 @@ function update(dt) {
  hero.x=Math.max(90,Math.min(plan.gate,hero.x));
  const [minY,maxY]=arenaDepth();
  hero.y=Math.max(minY,Math.min(maxY,hero.y));
- if(blockedPosition(hero.x,previousY)) hero.x=previousX;
- if(blockedPosition(hero.x,hero.y)) hero.y=previousY;
+ [hero.x,hero.y]=slideAroundCover(previousX,previousY,hero.x,hero.y,minY,maxY);
  if(strike&&strikePhase(strike,hero.timer)===1) resolveAttack(strike);
  if(hero.timer<=0) {
   const distance=Math.hypot(hero.x-previousX,hero.y-previousY);
@@ -1047,6 +1103,10 @@ function update(dt) {
  floaters=floaters.filter(f=>f.life>0);
 
 }
+function dismount(enemy) {
+ enemy.ride=0;
+ parkedMopeds.push({x:enemy.x+36,y:enemy.y-10});
+}
 function updateEnemy(enemy,dt) {
  if (enemy.hit>0) {
   enemy.x+=(enemy.knockback||0)*Math.min(dt,enemy.hit);
@@ -1055,6 +1115,8 @@ function updateEnemy(enemy,dt) {
   if (enemy.hp>0&&!enemy.boss) return;
  }
  if (enemy.hp<=0) {enemy.dead+=dt;return}
+ if(enemy===hero.knifeTarget&&hero.action==='knife'&&!alerted) return;
+ if(enemy.patrol&&!alerted) {updatePatrol(enemy,dt);return}
  if(!enemy.grinder&&!enemy.grinderBoss&&!enemy.ride&&Math.abs(enemy.y-hero.y)<25) {
   const gap=enemy.x-hero.x;
   if(Math.abs(gap)<42) {
@@ -1068,13 +1130,13 @@ function updateEnemy(enemy,dt) {
   enemy.x=Math.max(80,Math.min(1010,enemy.x));
   return;
  }
- if (enemy.patrol&&!alerted) {updatePatrol(enemy,dt);return}
  if (enemy.grinder) return;
  if (enemy.grinderBoss) {updateGrinder(enemy,dt);return}
  if (enemy.ranged) {updateShooter(enemy,dt);return}
  if (enemy.ride>0) {
   enemy.ride-=dt;
   enemy.x-=210*dt;
+  if(enemy.ride<=0) dismount(enemy);
   enemy.action='idle';
   return;
  }
@@ -1146,68 +1208,162 @@ function raiseAlarm() {
  floaters.push({x:hero.x,y:hero.y-148,text:'SPOTTED',life:1.25,color:C.orange});
  soundtrackCue('alarm');
 }
+const sightReach=211,sightWidth=52;
+function sightStop(ax,ay,bx,by) {
+ const dx=bx-ax,dy=by-ay;
+ let first=1;
+ for(const cover of activeCover()) {
+  const [left,right]=[cover.left,cover.right];
+  const [top,bottom]=[cover.y-19,cover.y+19];
+  if((dx===0&&(ax<left||ax>right))||(dy===0&&(ay<top||ay>bottom))) continue;
+  const xA=dx?(left-ax)/dx:-Infinity,xB=dx?(right-ax)/dx:Infinity;
+  const yA=dy?(top-ay)/dy:-Infinity,yB=dy?(bottom-ay)/dy:Infinity;
+  const entry=Math.max(.018,Math.min(xA,xB),Math.min(yA,yB));
+  const exit=Math.min(1,Math.max(xA,xB),Math.max(yA,yB));
+  if(entry<=exit) first=Math.min(first,entry);
+ }
+ return first;
+}
+function coverPocket() {
+ if(!crouched) return;
+ return activeCover().find(c=>hero.x>c.left+4&&hero.x<c.right-4&&hero.y<=c.y-18&&hero.y>=c.y-38);
+}
+function guardCanSee(enemy) {
+ const forward=(hero.x-enemy.x)*enemy.face;
+ if(forward<=0||forward>sightReach||Math.abs(hero.y-enemy.y)>5+forward*sightWidth/sightReach) return false;
+ const pocket=coverPocket();
+ if(pocket&&enemy.y>=pocket.y-9) return false;
+ return sightStop(enemy.x,enemy.y,hero.x,hero.y)>.991;
+}
+function canReachKnife(enemy) {
+ return enemy.hp>0&&Math.abs(enemy.x-hero.x)<=76&&Math.abs(enemy.y-hero.y)<=29&&
+  sightStop(hero.x,hero.y,enemy.x,enemy.y)>.991;
+}
+function isBehind(enemy) {
+ return (hero.x-enemy.x)*enemy.face<-11;
+}
+function quietKnifeTarget() {
+ if(!isStealth()||alerted||!crouched) return;
+ return enemies.filter(e=>canReachKnife(e)&&isBehind(e))
+  .sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y))[0];
+}
 function knifeTarget() {
- return enemies.find(enemy=>enemy.hp>0&&Math.abs(enemy.x-hero.x)<70&&
-  Math.abs(enemy.y-hero.y)<26&&coverBetween(hero.x,enemy.x,hero.y)===undefined);
+ return enemies.filter(canReachKnife)
+  .sort((a,b)=>Math.hypot(a.x-hero.x,a.y-hero.y)-Math.hypot(b.x-hero.x,b.y-hero.y))[0];
 }
 function knife() {
  if(mode!=='play'||!isStealth()||hero.cool>0||hero.timer>0) return;
- const target=knifeTarget();
+ const target=crouched&&!alerted?quietKnifeTarget():knifeTarget();
+ if(crouched&&!alerted&&!target) return;
  hero.action='knife';
- hero.timer=.28;
- hero.cool=.55;
- hero.knifeTarget=target;
+ hero.timer=.31;
+ hero.cool=.47;
+ hero.knifeTarget=target||null;
  if(target) hero.face=Math.sign(target.x-hero.x)||hero.face;
- tone(165,.08,'triangle',.04);
+ tone(165,.07,'triangle',.027);
 }
 function resolveKnife() {
  const target=hero.knifeTarget;
  hero.knifeTarget=null;
- if(!target||target.hp<=0||Math.abs(target.x-hero.x)>=74||Math.abs(target.y-hero.y)>=27||
-   coverBetween(hero.x,target.x,hero.y)!==undefined) return;
- const quiet=!alerted&&crouched&&(hero.x-target.x)*target.face<0;
+ if(!target||!canReachKnife(target)) return;
+ const quiet=!alerted&&crouched&&isBehind(target);
  if(!quiet) raiseAlarm();
- damageEnemy(target,quiet?target.hp:30,quiet?5:14,target.x,target.y-103);
- impactAt(target.x,target.y-103,quiet?3:6,'#f4d4a4');
+ const x=(hero.x+target.x)/2,y=target.y-94;
+ damageEnemy(target,quiet?target.hp:30,quiet?4:14,x,y);
+ impactAt(x,y,quiet?3:6,'#f4d4a4');
  score+=quiet?225:90;
- if(quiet) floaters.push({x:target.x,y:target.y-137,text:'QUIET TAKEDOWN',life:.8,color:C.lime});
+ if(quiet) {
+  floaters.push({x:target.x,y:target.y-133,text:'QUIET TAKEDOWN',life:.78,color:C.lime});
+  tone(185,.11,'sine',.048);
+ }
 }
 function updatePatrol(enemy,dt) {
- const distance=(hero.x-enemy.x)*enemy.face;
- const depth=Math.abs(hero.y-enemy.y);
- const visible=distance>0&&distance<(crouched?105:210)&&depth<(crouched?32:55)&&
-  coverBetween(enemy.x,hero.x,hero.y)===undefined;
- const noiseNear=!crouched&&Math.abs(distance)<54&&depth<25&&coverBetween(enemy.x,hero.x,hero.y)===undefined;
- enemy.seen=Math.max(0,Math.min(1,enemy.seen+(visible||noiseNear?dt*(crouched?1.3:2.5):-dt*.95)));
+ const visible=guardCanSee(enemy);
+ const audible=!crouched&&hero.action==='walk'&&Math.abs(hero.x-enemy.x)<91&&
+  Math.abs(hero.y-enemy.y)<25&&sightStop(enemy.x,enemy.y,hero.x,hero.y)>.991;
+ const sensing=visible||audible;
+ enemy.seen=Math.max(0,Math.min(1,enemy.seen+(sensing?dt*(crouched?.93:1.65):-dt*.88)));
  if(enemy.seen>=1) {raiseAlarm();return}
+ if(enemy.seen>.29&&!enemy.noticed) {
+  enemy.noticed=true;
+  tone(366,.15,'triangle',.036);
+ }
+ if(enemy.seen<.12) enemy.noticed=false;
+ if(sensing) {
+  if(audible&&!visible) enemy.face=Math.sign(hero.x-enemy.x)||enemy.face;
+  enemy.action='idle';
+  return;
+ }
+ if(enemy.patrolHold>0) {
+  enemy.patrolHold-=dt;
+  enemy.action='idle';
+  return;
+ }
  const [left,right]=enemy.patrol;
- if(enemy.x<=left) enemy.face=1;
- if(enemy.x>=right) enemy.face=-1;
- enemy.x+=enemy.face*(enemy.seen>0?24:48)*dt;
- enemy.step+=dt*9;
+ const nextX=Math.max(left,Math.min(right,enemy.x+enemy.face*46*dt));
+ if(nextX===left||nextX===right||blockedPosition(nextX,enemy.y)) {
+  enemy.face*=-1;
+  enemy.patrolHold=.87;
+ }
+ if(!blockedPosition(nextX,enemy.y)) enemy.x=nextX;
+ enemy.step+=dt*8;
  enemy.action='walk';
 }
-function drawStealth() {
- const exit=worksRoom().card===undefined||hasCard;
- text(exit?'EXIT  ›':'PASS REQUIRED',1035,405,13,exit?C.lime:C.orange,'right');
+function drawStealthFloor() {
+ const pocket=coverPocket();
+ if(pocket&&!alerted) {
+  ellipse(hero.x,hero.y+3,23,4,'#b8e1c65e');
+ }
+ if(alerted) return;
+ for(const enemy of enemies) {
+  if(enemy.hp<=0||!enemy.patrol) continue;
+  const x=enemy.x,y=enemy.y;
+  const rays=[-sightWidth,-30,0,30,sightWidth];
+  const end=x+enemy.face*sightReach;
+  const polygon=[[x,y]];
+  for(const depth of rays) {
+   const t=sightStop(x,y,end,y+depth);
+   polygon.push([x+(end-x)*t,y+depth*t]);
+  }
+  const beam=ctx.createLinearGradient(x,y,end,y);
+  beam.addColorStop(0,enemy.seen>.25?'#fb836375':'#ffe6a345');
+  beam.addColorStop(1,enemy.seen>.25?'#ff805b08':'#ffcc6a08');
+  poly(polygon,beam);
+  for(const corner of [polygon[1],polygon.at(-1)]) line(x,y,corner[0],corner[1],'#f5d59534',1);
+ }
+}
+function drawStealthPrompts() {
+ const passRequired=worksRoom().card!==undefined&&!hasCard;
+ const exit=!passRequired&&(!alerted||enemies.every(e=>e.hp<=0));
+ text(exit?'EXIT  ›':passRequired?'PASS REQUIRED':'CLEAR THE ROOM',1035,mobileControls?247:405,13,exit?C.lime:C.orange,'right');
  if(passcard) {
   glow(passcard.x,passcard.y-12,32,'#fadc6359');
   rect(passcard.x-12,passcard.y-22,24,13,'#f1ce70');
   rect(passcard.x-8,passcard.y-20,6,7,'#58656a');
   text('DISPATCH PASS',passcard.x,passcard.y-33,12,C.lime,'center');
  }
- if(alerted) return;
+ const target=quietKnifeTarget();
  for(const enemy of enemies) {
-  if(enemy.hp<=0||!enemy.patrol) continue;
-  const aim=enemy.x+enemy.face*(crouched?105:210);
-  const tip=coverBetween(enemy.x,aim,enemy.y)??aim;
-  poly([[enemy.x,enemy.y+2],[tip,enemy.y-16],[tip,enemy.y+20]],enemy.seen>.42?'#ff84654d':'#ffcd6630');
-  if(enemy.seen>0) {
-   rect(enemy.x-24,enemy.y-179,48,5,'#1a2028');
-   rect(enemy.x-24,enemy.y-179,48*enemy.seen,5,C.orange);
+  if(enemy.hp<=0) continue;
+  if(!alerted&&enemy.seen>0) {
+   rect(enemy.x-25,enemy.y-177,50,5,'#172731');
+   rect(enemy.x-25,enemy.y-177,50*enemy.seen,5,enemy.seen>.62?C.orange:'#e9b86e');
   }
-  if(enemy.card) text('PASS',enemy.x,enemy.y-165,12,C.lime,'center');
+  if(enemy===target&&hero.action!=='knife') {
+   const label=mobileControls?'KNIFE  ·  TAKEDOWN':'X  TAKEDOWN';
+   rect(enemy.x-76,enemy.y-215,152,22,'#132721e8');
+   text(label,enemy.x,enemy.y-200,13,C.lime,'center');
+  }
+  if(enemy.card) text('PASS',enemy.x,enemy.y-162,12,C.lime,'center');
  }
+}
+function stealthStatus() {
+ if(alerted) return 'ALARM RAISED';
+ const watchers=enemies.filter(e=>e.hp>0&&e.patrol);
+ if(watchers.some(guardCanSee)) return 'IN SIGHT';
+ if(watchers.some(e=>e.seen>.18)) return 'SUSPICION FADING';
+ if(coverPocket()) return 'HIDDEN BEHIND COVER';
+ return crouched?'CROUCHED  ·  QUIET':'STANDING';
 }
 function putRound(enemy,lane,speed,damage) {
  projectiles.push({x:enemy.x,y:lane,vx:enemy.face*speed,life:2.45,damage});
@@ -1454,6 +1610,15 @@ function drawPumpSteam(leader) {
   text('STEAM',576,507,12,'#ffc387','center');
  }
 }
+function drawTowpathBollards() {
+ for(const [x,y] of [[869,461],[894,513]]) {
+  ellipse(x+3,y,12,4,'#080e19aa');
+  rect(x-4,y-43,9,44,'#242d35');
+  rect(x-3,y-42,2,40,'#6e7574');
+  rect(x-5,y-36,11,5,'#dcb365');
+  ellipse(x,y-43,4.5,3,'#767a73');
+ }
+}
 function drawBattle() {
  if(isScoped()) {drawScope();return}
  if(mission===3) drawRoom(wave-1);
@@ -1462,7 +1627,11 @@ function drawBattle() {
   if(room.id==='yard') showStoryPanel(3);
   else drawRoom(room.panel??2);
  } else street();
- if(mission===3&&wave===2) moped(907,453,'#50676e');
+ if(mission===3&&wave===2) {
+  drawMopedSprite(930,472,-1,0,.89);
+  drawTowpathBollards();
+ }
+ for(const moped of parkedMopeds) drawMopedSprite(moped.x-camera,moped.y,-1,0,.89);
  if(towpathKey) {
   const y=towpathKey.y-26+Math.sin(time*5)*3;
   glow(towpathKey.x,y,37,'#ffbf4770');
@@ -1476,7 +1645,7 @@ function drawBattle() {
  }
  const leader=enemies.find(e=>e.boss&&e.hp>0);
  if(leader?.bossStage===2) drawPumpSteam(leader);
- if(isStealth()) drawStealth();
+ if(isStealth()) drawStealthFloor();
  if(worksRoom()?.automatic&&!hasAutomatic) {
   glow(219,458,31,'#fac26b40');
   text('AUTOMATIC',219,447,14,C.lime,'center');
@@ -1484,7 +1653,7 @@ function drawBattle() {
  }
  if (mission===1 && wave<carparkWaves.length && grinderX-camera<W+90) drawGrinder(grinderX-camera,439);
  const objects=[{x:hero.x,y:hero.y,player:true},...enemies,...activeCover().map(c=>({...c,cover:true,x:c.left}))];
- objects.sort((a,b)=>(a.hp<=0?0:a.y+(a.player?20:0))-(b.hp<=0?0:b.y+(b.player?20:0)));
+ objects.sort((a,b)=>(a.hp<=0?0:a.y+(a.player&&!isStealth()?20:0))-(b.hp<=0?0:b.y+(b.player&&!isStealth()?20:0)));
  for (const entity of objects) {
   const x=entity.x-camera;
   if (x<-150||x>W+150) continue;
@@ -1495,9 +1664,8 @@ function drawBattle() {
   }
   if (entity.player) {drawHero(x,entity.y);continue}
   if (entity.hp<=0) {drawFallen(entity,x);continue}
-  if (entity.ride>0) {
-   moped(x,entity.y-7,'#588b8f');
-   drawEnemy(entity,x,entity.y-29);
+  if(entity.ride>0) {
+   drawMopedSprite(x,entity.y,-1,entity.mopedFrame,.89);
   } else {
    drawEnemy(entity,x,entity.y);
   }
@@ -1556,6 +1724,7 @@ function drawBattle() {
   text(f.text,f.x-camera,f.y,17,f.color,'center');
   ctx.globalAlpha=1;
  }
+ if(isStealth()) drawStealthPrompts();
  hud();
  if (mission===1&&wave===carparkWaves.length&&!bikeWrecked&&hero.x<grinderX-360) {
   text('BIKE  →',1040,290,23,C.lime,'right');
@@ -1582,8 +1751,6 @@ function drawGetaway() {
     x,y-escapeVehicles.height,cell,escapeVehicles.height);
   } else if (vehicle.frame===0) {
    van(x+30,y-66);
-  } else {
-   moped(x+68,y,vehicle.frame===1?'#567b7e':'#667575',true);
   }
  }
  for (let i=0;i<45;i++) {
@@ -1624,15 +1791,12 @@ function draw() {
    }
   } else if(cutscene.room!==undefined) {
    drawRoom(cutscene.room);
-   if(cutscene===underBridge&&escapeVehicles.naturalWidth) {
-    const cell=escapeVehicles.width/3;
+   if(cutscene===underBridge) {
     const elapsed=Math.min(1,(time-sceneStartedAt)*.78);
-    const x=880+(1-elapsed)**2*380;
-    ctx.save();
-    ctx.translate(x,482);
-    ctx.scale(-1,1);
-    ctx.drawImage(escapeVehicles,cell*2,0,cell,escapeVehicles.height,-75,-151,cell,151);
-    ctx.restore();
+    const x=930+(1-elapsed)**2*360;
+    drawMopedSprite(x,472,-1,elapsed<1?2:0,.89);
+    if(elapsed===1) drawEnemy({face:-1,action:'idle',style:'charger'},x-95,494);
+    drawTowpathBollards();
    }
   } else if(cutscene===aftermath&&sceneStep<2) {
    drawRoom(1);
@@ -1640,6 +1804,9 @@ function draw() {
    glow(550,276,160,'#f6b84930');
    drawChapterProp(2,472,202,156,125);
    text('BAY 3',550,385,34,'#f5d398','center');
+  } else if(cutscene===tattooClue&&sceneStep===2) {
+   if(footpathArt.naturalWidth) ctx.drawImage(footpathArt,0,0,W,H);
+   else drawRoom(0);
   } else if(cutscene===aftermath&&(sceneStep===4||sceneStep===5)&&memoryArt.naturalWidth) {
    drawStoryShot({memory:2});
   } else if ((cutscene.art[sceneStep]>=4?raidStory:storyArt).naturalWidth) {
@@ -1692,7 +1859,7 @@ function drawInterface(){
   } else text(mobileControls?'TAP TO START':'PRESS ENTER TO START',70,447,12,'#d4dbda');
  }else if(mode==='cutscene'){
   const [speaker,dialogue]=cutscene.lines[sceneStep];
-  const top=cutscene===getaway?24:460;
+  const top=cutscene===getaway||cutscene===underBridge?24:460;
   rect(30,top,1040,114,'#0b1827f4');
   rect(30,top,4,114,'#eaa15a');
   text(speaker,52,top+29,14,'#eaa15a');
@@ -1764,7 +1931,7 @@ function renderFrame(){
  if(mobileControls){
   ctx.setTransform(v.dpr,0,0,v.dpr,0,0);
   if(mode==='play')for(const b of activeTouchButtons()){
-   if(!drawTouchIcon(b.key,b.x,b.y,b.w,Boolean(keys[b.key]||b.key==='c'&&crouched))) {
+   if(!drawTouchIcon(b.key,b.x,b.y,b.w,Boolean(keys[b.key]||b.key==='c'&&crouched||b.key==='x'&&quietKnifeTarget()))) {
     ellipse(b.x+b.w/2,b.y+b.h/2,b.w*.46,b.h*.46,'#14202ebd');
     text(b.label,b.x+b.w/2,b.y+b.h/2+4,b.key.startsWith('Arrow')?21:10,'#f1e6cb','center');
    }
