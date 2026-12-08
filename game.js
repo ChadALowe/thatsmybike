@@ -511,7 +511,7 @@ function hud() {
    text(hint,W/2,129,12,'#dce9e5','center');
   }
   if(mission===1&&wave===1) {
-   const hint=mobileControls?'PUNCH · PUNCH · KICK  |  KICK BREAKS GUARD':'J · J · K  |  KICK BREAKS GUARD';
+   const hint=mobileControls?'PUNCH · PUNCH · KICK FINISHER  |  DODGE LATE':'J · J · K FINISHER  |  DODGE LATE';
    rect(W/2-154,114,308,21,'#0a1b268f');
    text(hint,W/2,129,12,'#dce9e5','center');
   }
@@ -703,7 +703,7 @@ function startGunSection(index,resuming=false) {
 function startGame(chapter,firstWave=1,startingScore=0,alarmAtEntry=false,roofAlertAtEntry=false,section=0) {
  clearInputs();
  mission=chapter;
- Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,chain:0,chainTime:0,buffer:null,connected:false});
+ Object.assign(hero,{x:chapter===1?230:155,y:chapter===3&&firstWave===2?488:478,hp:100,action:'idle',face:1,timer:0,walkDistance:0,inv:1,cool:0,evadeCooldown:0,chain:0,chainTime:0,buffer:null,connected:false,dodgeTarget:null,dodgePerfect:false});
  hero.struck.clear();
  hero.knifeTarget=null;
  camera=0;
@@ -765,9 +765,18 @@ function retryMission() {
 function hitParticles(x,y,color,n=10){for(let i=0;i<n;i++)particles.push({x,y,vx:(Math.random()-.5)*350,vy:-Math.random()*230,life:.2+Math.random()*.25,color})}
 function attack(input) {
  if (mode!=='play'||isScoped()||hero.action==='hurt') return;
- if (hero.cool>0||hero.timer>0&&hero.action==='dodge') {
-  const move=strikes[hero.action];
-  if ((move&&hero.timer<=move.contact+.045)||(hero.action==='dodge'&&hero.timer<.12)) hero.buffer=input;
+ const activeStrike=strikes[hero.action];
+ const hitCancel=activeStrike&&hero.connected&&hero.timer<=activeStrike.recovery+.045;
+ if(hero.action==='dodge'&&hero.timer>0) {
+  hero.buffer=input;
+  return;
+ }
+ if(activeStrike&&hero.timer>0&&!hitCancel) {
+  hero.buffer=input;
+  return;
+ }
+ if(hero.cool>0&&!hitCancel) {
+  hero.buffer=input;
   return;
  }
  const linked=hero.chainTime>0&&hero.connected;
@@ -813,17 +822,22 @@ function resolveAttack(strike) {
   }
   if(guarding) enemy.guardBroken=1.2;
   const riderCounter=enemy.rider&&enemy.attackPhase==='recover';
+  const dodgeCounter=enemy.counterOpen>0;
   if(isStealth()&&!alerted) raiseAlarm();
-  damageEnemy(enemy,strike.damage+(riderCounter?12:0),strike.knockback,impactX,impactY);
+  damageEnemy(enemy,strike.damage+(riderCounter?12:0)+(dodgeCounter?Math.round(strike.damage*.35):0),strike.knockback+(dodgeCounter?16:0),impactX,impactY);
+  if(dodgeCounter) {
+   enemy.counterOpen=0;
+   score+=125;
+  }
   hero.connected=true;
   hero.chainTime=.62;
   combo++;
   comboTimer=2.2;
   score+=strike.points;
-  impactAt(impactX,impactY,strike.impact,guarding?'#d2eafb':'#ffd49a');
-  if(enemy.grinderBoss||riderCounter||guarding||strike.heavy) {
-   const label=enemy.grinderBoss||riderCounter?'COUNTER!':guarding?'GUARD BREAK':hero.action==='finisher'?'FINISHER':'THWACK!';
-   floaters.push({x:impactX,y:impactY-28,text:label,life:.58,color:enemy.grinderBoss?C.lime:'#f7e5b9'});
+  impactAt(impactX,impactY,strike.impact+(dodgeCounter?2:0),dodgeCounter?C.lime:guarding?'#d2eafb':'#ffd49a');
+  if(dodgeCounter||enemy.grinderBoss||riderCounter||guarding||strike.heavy) {
+   const label=dodgeCounter||enemy.grinderBoss||riderCounter?'COUNTER!':guarding?'GUARD BREAK':hero.action==='finisher'?'FINISHER':'THWACK!';
+   floaters.push({x:impactX,y:impactY-28,text:label,life:.58,color:enemy.grinderBoss||dodgeCounter?C.lime:'#f7e5b9'});
   }
   tone(strike.heavy?63:103,strike.heavy?.16:.10,strike.heavy?'sawtooth':'square',.06);
  }
@@ -864,7 +878,13 @@ function dodge() {
  const boss=enemies.find(e=>e.grinderBoss&&e.hp>0&&e.phase==='windup'&&
   Math.abs(e.x-hero.x)<155&&Math.abs(e.y-hero.y)<75);
  const strike=strikes[hero.action];
- if(hero.cool>0&&!boss&&!(strike&&hero.timer<=strike.recovery&&hero.connected)) return;
+ const cancelWindow=strike&&hero.timer<=strike.recovery+.055;
+ if(hero.evadeCooldown>0&&!boss&&!cancelWindow) return;
+ const threat=enemies.filter(enemy=>{
+  if(enemy.hp<=0||enemy.ranged||enemy.boss||enemy.grinderBoss||enemy.grinder||enemy.ride>0||enemy.attackPhase!=='windup') return false;
+  const style=enemyStyles[enemy.style]||enemyStyles.bruiser;
+  return enemy.timer<=Math.min(.20,style.windup*.52)&&Math.abs(enemy.x-hero.x)<=style.reach+58&&Math.abs(enemy.y-hero.y)<=style.depth+20;
+ }).sort((a,b)=>a.timer-b.timer)[0];
  if(isStealth()) crouched=false;
  shotTime=0;
  const dx=moveX(),dy=moveY(),length=Math.hypot(dx,dy)||1;
@@ -877,12 +897,15 @@ function dodge() {
   hero.dodgeLane=0;
   hero.dodgeDirection=Math.sign(boss.x-hero.x)||hero.face;
  }
+ hero.dodgeTarget=threat||null;
+ hero.dodgePerfect=Boolean(threat);
  hero.buffer=null;
  hero.chain=0;
  hero.connected=false;
  hero.action='dodge';
  hero.timer=.27;
- hero.cool=boss?.27:.48;
+ hero.cool=0;
+ hero.evadeCooldown=boss?.28:.48;
  hero.inv=Math.max(hero.inv,.38);
  tone(210,.13,'sine',.03);
 }
@@ -1118,13 +1141,20 @@ function update(dt) {
   return;
  }
  hero.cool=Math.max(0,hero.cool-dt);
+ hero.evadeCooldown=Math.max(0,(hero.evadeCooldown||0)-dt);
  hero.inv=Math.max(0,hero.inv-dt);
  hero.timer=Math.max(0,hero.timer-dt);
  if(hero.action==='knife'&&hero.timer<=.16) resolveKnife();
  hero.chainTime=Math.max(0,hero.chainTime-dt);
  comboTimer-=dt;
  if(comboTimer<=0) combo=0;
- if(hero.buffer&&hero.cool===0&&hero.timer===0) attack(hero.buffer);
+ const queuedMove=strikes[hero.action];
+ const hitCancel=queuedMove&&hero.connected&&hero.timer<=queuedMove.recovery+.045;
+ if(hero.buffer&&(hitCancel||hero.cool===0&&hero.timer===0)) {
+  const buffered=hero.buffer;
+  hero.buffer=null;
+  attack(buffered);
+ }
 
  const previousX=hero.x,previousY=hero.y;
  const strike=strikes[hero.action];
@@ -1143,13 +1173,14 @@ function update(dt) {
   const dx=hero.knifeTarget.x-hero.x,dy=hero.knifeTarget.y-hero.y;
   hero.x+=Math.sign(dx)*Math.min(Math.max(0,Math.abs(dx)-38),148*dt);
   hero.y+=Math.sign(dy)*Math.min(Math.abs(dy),67*dt);
- } else if(strike&&hero.timer>strike.recovery) {
-  let step=strike.step*dt;
+ } else if(strike) {
+  let step=hero.timer>strike.recovery?strike.step*dt:0;
   for(const enemy of enemies) {
    const distance=(enemy.x-hero.x)*hero.face;
    if(enemy.hp>0&&distance>0&&Math.abs(enemy.y-hero.y)<30) step=Math.min(step,Math.max(0,distance-42));
   }
-  hero.x+=hero.face*step;
+  hero.x+=hero.face*step+moveX()*104*dt;
+  hero.y+=moveY()*78*dt;
  }
  const plan=missionWaves()[wave-1];
  const leg=gunLeg();
@@ -1278,11 +1309,26 @@ function updateFighter(enemy,dt) {
  const style=enemyStyles[enemy.style]||enemyStyles.bruiser;
  const reach=style.reach;
  const dx=hero.x-enemy.x,dy=hero.y-enemy.y;
+ enemy.counterOpen=Math.max(0,(enemy.counterOpen||0)-dt);
  enemy.guardBroken=Math.max(0,enemy.guardBroken-dt);
  if(enemy.attackPhase!=='approach') {
   enemy.timer-=dt;
   if(enemy.timer>0) return;
   if(enemy.attackPhase==='windup') {
+   const perfectDodge=enemy===hero.dodgeTarget&&hero.dodgePerfect&&hero.action==='dodge'&&hero.inv>0;
+   if(perfectDodge) {
+    hero.dodgeTarget=null;
+    hero.dodgePerfect=false;
+    enemy.attackPhase='recover';
+    enemy.action='hurt';
+    enemy.timer=.52;
+    enemy.counterOpen=.72;
+    enemy.cool=.3;
+    impactAt(enemy.x+enemy.face*38,enemy.y-103,8,C.lime);
+    floaters.push({x:enemy.x,y:enemy.y-187,text:'PERFECT DODGE',life:.72,color:C.lime});
+    tone(560,.12,'triangle',.055);
+    return;
+   }
    enemy.attackPhase='strike';
    enemy.action='punch';
    enemy.timer=.14;
@@ -1989,10 +2035,17 @@ function drawBattle() {
   if (entity.hit>0) glow(x,entity.y-85,55,'#ffb27335');
   if(entity.action==='guard') text('GUARD',x,entity.y-172,12,'#c0d8ed','center');
   if(entity.attackPhase==='windup') {
-   text('!',x,entity.y-182,19,C.orange,'center');
-   if(entity.style==='charger'||entity.enraged) {
-    line(x,entity.y+4,x+entity.face*145,entity.y+4,'#ff845a88',3);
-   }
+   const style=enemyStyles[entity.style]||enemyStyles.bruiser;
+   const warning=entity.enraged?'ENRAGED':entity.style==='charger'?'RUSH':entity.style==='flanker'?'QUICK':entity.style==='guard'?'JAB':'SWING';
+   const urgent=entity.timer<=(style.windup||.4)*.42;
+   const warningColor=urgent?'#fff0bb':entity.style==='guard'?'#a9d4ec':C.orange;
+   text(warning,x,entity.y-182,12,warningColor,'center');
+   const reach=Math.min(118,Math.max(48,style.reach-17));
+   line(x+entity.face*28,entity.y+4,x+entity.face*reach,entity.y+4,urgent?'#fff0bb9a':'#ff845a82',urgent?3:2);
+  }
+  if(entity.counterOpen>0) {
+   glow(x,entity.y-95,55,'#d1f66b35');
+   text('COUNTER OPEN',x,entity.y-183,11,C.lime,'center');
   }
   if(entity.grinderBoss) {
    if(entity.phase==='windup') text('! DODGE',x,entity.y-181,17,C.orange,'center');
